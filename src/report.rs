@@ -1,14 +1,13 @@
-use crate::complexity::ComplexityResult;
-use crate::length::LengthResult;
-use crate::patterns::{PatternResult, PatternType};
-use crate::scoring::SecurityResult;
+use crate::password_check::PasswordAnalysis;
+use crate::patterns::PatternType;
 
-pub fn report(
-    length: &LengthResult,
-    complexity: &ComplexityResult,
-    patterns: &PatternResult,
-    security: &SecurityResult,
-) {
+pub fn report(analysis: &PasswordAnalysis) {
+    let PasswordAnalysis {
+        length,
+        complexity,
+        patterns,
+        security,
+    } = analysis;
     println!("\n========== LENGTH ANALYSIS ==========\n");
     println!("Password length: {} characters", length.count);
     println!("Length status: {:?}", length.status);
@@ -22,25 +21,23 @@ pub fn report(
     println!("Complexity status: {:?}", complexity.status);
 
     println!("\n========== PATTERNS ANALYSIS ==========\n");
-    let categories = [
-        (PatternType::Numeric, "Numeric sequences"),
-        (PatternType::Alphabetic, "Alphabetic sequences"),
-        (PatternType::RepeatedChar, "Repeated characters"),
-        (PatternType::KeyboardPatterns, "Keyboard patterns"),
-        (PatternType::Common, "Common words"),
-        (PatternType::Dates, "Possible dates or years"),
-        (PatternType::RepeatedPatt, "Repeated patterns"),
-        (PatternType::Leetspeak, "Leetspeak"),
-    ];
-    for (kind, label) in categories {
-        let result = if patterns.patterns_detected.contains(&kind) {
+    for rule in PatternType::RULES {
+        let result = if patterns
+            .patterns_detected
+            .iter()
+            .any(|detected| detected.kind == rule.kind)
+        {
             "DETECTED"
         } else {
             "NOT DETECTED"
         };
-        println!("{:<27} {}", label, result);
+        println!("{:<27} {}", rule.label, result);
     }
-    println!("\nPattern types detected: {} / 8", patterns.count);
+    println!(
+        "\nPattern types detected: {} / {}",
+        patterns.patterns_detected.len(),
+        PatternType::RULES.len()
+    );
 
     println!("\n========== SECURITY SCORE ==========\n");
     let filled = security.score.min(100) / 5;

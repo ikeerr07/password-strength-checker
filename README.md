@@ -17,12 +17,12 @@ Para generar un binario optimizado: `cargo build --release`.
 
 ## Arquitectura
 
-- `main.rs`: entrada oculta y gestión de errores.
-- `password_check.rs`: coordinación de los módulos.
+- `main.rs`: entrada oculta, gestión de errores y presentación del resultado.
+- `password_check.rs`: `evaluate(&str)` devuelve el análisis completo como datos.
 - `length.rs`: longitud por valores escalares Unicode; 0–7, 8–14, 15–19, 20+.
 - `complexity.rs`: cuatro categorías, puntuación de 0 a 4; letras y números Unicode, puntuación ASCII.
-- `patterns.rs`: resultado agregado, un elemento por tipo detectado.
-- `patterns_helper.rs`: ocho detectores y sus pruebas.
+- `patterns.rs`: catálogo de detectores con sus etiquetas, penalizaciones y recomendaciones.
+- `patterns_helper.rs`: ocho detectores, sus pruebas y las representaciones compartidas de la contraseña.
 - `scoring.rs`: puntuación heurística y recomendaciones.
 - `report.rs`: informe de terminal sin contraseña ni fragmentos de esta.
 
@@ -49,4 +49,4 @@ La puntuación es una regla de este proyecto, no una estimación de entropía, t
 
 ## Pruebas
 
-Los tests unitarios comprueban los límites de longitud, las categorías de complejidad, los ocho detectores, la integración y los límites del score. Usa contraseñas ficticias para las pruebas. No se incluye Cargo.lock porque no se ha ejecutado Cargo en el entorno de creación.
+Los tests unitarios comprueban los límites de longitud, las categorías de complejidad, los ocho detectores y las puntuaciones de la evaluación completa. Usa contraseñas ficticias para las pruebas. `Cargo.lock` fija las versiones de las dependencias.
