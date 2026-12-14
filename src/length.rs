@@ -1,6 +1,7 @@
 use crate::length::LengthStatus::{Excellent, Good, Short, VeryShort};
 #[derive(Debug)]
 
+/// Classification of the input length.
 pub enum LengthStatus {
     VeryShort,
     Short,
@@ -8,6 +9,7 @@ pub enum LengthStatus {
     Excellent,
 }
 
+/// Length in Unicode scalar values and its classification.
 pub struct LengthResult {
     pub count: usize,
     pub status: LengthStatus,

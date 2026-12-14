@@ -7,6 +7,7 @@ use crate::patterns_helper::{
 };
 
 #[derive(Debug, PartialEq, Eq, Clone, Copy)]
+/// Category of a recognizable pattern.
 pub enum PatternType {
     Numeric,
     Alphabetic,
@@ -18,6 +19,7 @@ pub enum PatternType {
     Leetspeak,
 }
 
+/// Metadata for a detector, without the matched password text.
 pub struct PatternRule {
     pub kind: PatternType,
     pub label: &'static str,
@@ -78,6 +80,7 @@ impl PatternType {
     ];
 }
 
+/// Matched categories and the number of unique positions they cover.
 pub struct PatternResult {
     pub patterns_detected: Vec<&'static PatternRule>,
     pub covered_chars: usize,

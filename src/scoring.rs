@@ -3,6 +3,7 @@ use crate::length::LengthResult;
 use crate::patterns::PatternResult;
 
 #[derive(Debug, PartialEq, Eq)]
+/// Classification of the overall local strength score.
 pub enum SecurityStatus {
     VeryWeak,
     Weak,
@@ -12,6 +13,7 @@ pub enum SecurityStatus {
 }
 
 pub struct SecurityResult {
+    /// Relative strength score from 0 to 100.
     pub score: usize,
     pub status: SecurityStatus,
     pub recommendations: Vec<&'static str>,
