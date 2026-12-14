@@ -2,7 +2,7 @@
 
 ## Contexto
 
-Herramienta en Rust para evaluar y generar contraseñas. El análisis local es compartido por la CLI, la aplicación de escritorio en Linux y la API para Rust y WebAssembly. El análisis habitual funciona sin conexión. La consulta de filtraciones es opcional y usa Pwned Passwords.
+Herramienta en Rust para evaluar y generar contraseñas. El análisis local es compartido por la CLI, la aplicación de escritorio para Linux, Windows y macOS y la API para Rust y WebAssembly. El análisis habitual funciona sin conexión. La consulta de filtraciones es opcional y usa Pwned Passwords.
 
 El workspace usa Rust 1.85 como versión mínima y conserva `Cargo.lock`. Desde la raíz, `cargo run` abre la ventana. Selecciona de forma explícita el paquete `password-strength-checker` para usar la CLI. Los textos de la aplicación están principalmente en inglés y el [README](README.md) está en español.
 
@@ -50,4 +50,4 @@ cargo build --locked -p password-strength-checker --lib --no-default-features --
 
 [`tests/validation.rs`](tests/validation.rs) contrasta el motor con un conjunto clasificado de contraseñas y con zxcvbn, que es solo una dependencia de desarrollo. Si un cambio altera las puntuaciones, regenera [`docs/validation.md`](docs/validation.md) con `cargo run -p password-strength-checker --example validation_report > docs/validation.md`. No ajustes las categorías del conjunto para que pase una prueba: si el resultado cambia, revisa el motor o documenta la limitación como `known_gap`.
 
-El workflow [`audit.yml`](.github/workflows/audit.yml) ejecuta las pruebas del workspace y verifica los códigos de salida con contraseñas ficticias. Para probar filtraciones, usa respuestas simuladas como las de `src/breaches.rs`. El [README](README.md) contiene los ejemplos de configuración, exportación e integración.
+El workflow [`audit.yml`](.github/workflows/audit.yml) ejecuta las pruebas del workspace en Linux, Windows y macOS, verifica los códigos de salida con contraseñas ficticias y compila el motor WebAssembly. Mantén el código portable: nada de rutas, permisos o llamadas específicas de un sistema sin su equivalente en los otros. En Windows, `aws-lc-rs` usa objetos NASM precompilados para no requerir NASM. Para probar filtraciones, usa respuestas simuladas como las de `src/breaches.rs`. El [README](README.md) contiene los ejemplos de configuración, exportación e integración.

@@ -4,7 +4,13 @@ Herramienta en Rust para evaluar longitud, variedad de caracteres y patrones pre
 
 ## Ejecutar
 
-Requisitos de compilación: Rust 1.85 o posterior, Cargo y un compilador de C para la dependencia de TLS.
+Funciona en Linux, Windows y macOS. Requisitos de compilación: Rust 1.85 o posterior, Cargo y un compilador de C para la dependencia de TLS:
+
+| Sistema | Compilador de C |
+|---|---|
+| Linux | GCC o Clang, por ejemplo con el paquete `build-essential` |
+| Windows | Herramientas de compilación de C++ de Visual Studio (MSVC), que también pide `rustup` al instalar Rust. En Windows x86_64 se usan los objetos NASM precompilados de `aws-lc-sys`, así que no hace falta instalar NASM. |
+| macOS | Herramientas de línea de comandos de Xcode: `xcode-select --install` |
 
 ```bash
 cargo run
@@ -15,13 +21,19 @@ cargo clippy --workspace --all-targets
 
 Desde la raíz del proyecto, `cargo run` abre la interfaz gráfica. Para analizar una contraseña en la terminal, usa `cargo run -p password-strength-checker`. Para compilar ambos binarios en modo optimizado, usa `cargo build --release --workspace`.
 
-## Interfaz gráfica en Linux
+## Interfaz gráfica
 
 ```bash
 cargo run
 ```
 
-La ventana requiere una sesión gráfica con X11 (o XWayland) y OpenGL. Los diálogos de archivos usan un portal XDG con selector de archivos o Zenity.
+La ventana usa OpenGL y los diálogos de archivos nativos de cada sistema:
+
+- **Linux**: sesión Wayland o X11. Los diálogos de archivos usan un portal XDG con selector de archivos o Zenity.
+- **Windows**: en las compilaciones optimizadas (`--release`) se abre solo la ventana, sin consola.
+- **macOS**: compatible con procesadores Intel y Apple Silicon.
+
+El workflow de CI compila y prueba el proyecto en los tres sistemas.
 
 - **Analyze** abre el evaluador. Escribe una contraseña y pulsa Enter o **Analyze**. El campo empieza oculto y **Show password** alterna la visibilidad. **Analyze & check breaches** analiza y activa la consulta de filtraciones. La ventana vacía la contraseña y los campos personales al terminar el análisis local.
 - **Generate** permite elegir entre 16 y 256 caracteres, con 24 por defecto, y decidir si se incluyen símbolos. Pulsa **Generate password** y usa **Copy password** para enviarlo al portapapeles y vaciar el campo generado. También se vacía al cambiar de pestaña.
