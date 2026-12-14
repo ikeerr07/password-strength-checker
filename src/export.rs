@@ -2,7 +2,7 @@ use std::{fmt, io, io::Write, path::Path, str::FromStr};
 
 use serde::Serialize;
 
-use crate::{reporting, PasswordAnalysis, PolicyResult, PolicyStatus};
+use crate::{reporting, BreachStatus, PasswordAnalysis, PolicyResult, PolicyStatus};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum ExportFormat {
@@ -51,26 +51,6 @@ impl FromStr for ExportFormat {
             "pdf" => Ok(Self::Pdf),
             "md" | "markdown" => Ok(Self::Markdown),
             _ => Err("Expected format: json, csv, html, pdf or markdown."),
-        }
-    }
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "snake_case")]
-pub enum BreachStatus {
-    Skipped,
-    Found,
-    NoMatch,
-    Unavailable,
-}
-
-impl BreachStatus {
-    pub(crate) fn label(self) -> &'static str {
-        match self {
-            Self::Skipped => "Not checked",
-            Self::Found => "Found in known breaches",
-            Self::NoMatch => "No match in dataset",
-            Self::Unavailable => "Unavailable",
         }
     }
 }

@@ -1,10 +1,10 @@
-use std::ops::RangeInclusive;
+use std::{fmt, ops::RangeInclusive};
 
 pub const LENGTH_RANGE: RangeInclusive<usize> = 16..=256;
 const ALPHANUMERIC: &[u8] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
 const SYMBOLS: &[u8] = b"!#$%&()*+,-./:;<=>?@[]^_{|}~";
 
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct GenerateOptions {
     pub length: usize,
     pub include_symbols: bool,
@@ -19,8 +19,35 @@ impl Default for GenerateOptions {
     }
 }
 
-pub fn generate(options: GenerateOptions) -> Result<String, getrandom::Error> {
-    generate_with(options, getrandom::fill)
+#[derive(Debug)]
+pub enum GenerateError {
+    InvalidLength,
+    Randomness(getrandom::Error),
+}
+
+impl fmt::Display for GenerateError {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str(match self {
+            Self::InvalidLength => "Password length must be between 16 and 256.",
+            Self::Randomness(_) => "Could not obtain secure randomness from the operating system.",
+        })
+    }
+}
+
+impl std::error::Error for GenerateError {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        match self {
+            Self::InvalidLength => None,
+            Self::Randomness(error) => Some(error),
+        }
+    }
+}
+
+pub fn generate(options: GenerateOptions) -> Result<String, GenerateError> {
+    if !LENGTH_RANGE.contains(&options.length) {
+        return Err(GenerateError::InvalidLength);
+    }
+    generate_with(options, getrandom::fill).map_err(GenerateError::Randomness)
 }
 
 fn generate_with(
@@ -60,6 +87,20 @@ fn generate_with(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn public_api_rejects_lengths_outside_the_supported_range() {
+        for length in [0, 15, 257, usize::MAX] {
+            let options = GenerateOptions {
+                length,
+                ..Default::default()
+            };
+            assert!(matches!(
+                generate(options),
+                Err(GenerateError::InvalidLength)
+            ));
+        }
+    }
 
     #[test]
     fn default_includes_symbols_and_generates_24_characters() {

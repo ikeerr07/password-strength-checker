@@ -7,11 +7,9 @@ use std::{
 };
 
 use password_strength_checker::{
-    evaluate, AuditReport, BreachStatus, ExportFormat, PasswordPolicy, PolicyFinding, PolicyResult,
-    PolicyStatus,
+    check_breaches, evaluate, AuditReport, BreachStatus, ExportFormat, PasswordPolicy,
+    PolicyFinding, PolicyResult, PolicyStatus,
 };
-
-use crate::breaches::check_breaches;
 
 #[derive(Debug, PartialEq, Eq)]
 struct AuditOptions {
@@ -212,7 +210,6 @@ fn run(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::breaches::check_with;
 
     const PASSWORD: &str = "FicticioSecreto7!1234";
     const SHA1_SUFFIX: &str = "0E33103CEE1B581EC3A38092163A4D2194E";
@@ -222,18 +219,17 @@ mod tests {
     fn returns_four_exit_codes_with_simulated_breach_responses() {
         let folder = tempfile::tempdir().unwrap();
         let policy = folder.path().join("policy.toml");
-        let matches = format!("{SHA1_SUFFIX}:2\r\n");
-        let unmatched = format!("{SHA1_SUFFIX}:0\r\n");
-        for (rules, enabled, body, expected) in [
+        // The breach client exercises simulated HTTP responses separately.
+        for (rules, enabled, lookup_status, expected) in [
             ("min_length = 1", false, None, 0),
-            ("min_length = 1", true, Some(unmatched.as_str()), 0),
+            ("min_length = 1", true, Some(BreachStatus::NoMatch), 0),
             ("min_length = 60", false, None, 1),
-            ("min_length = 60", true, Some(matches.as_str()), 2),
+            ("min_length = 60", true, Some(BreachStatus::Found), 2),
             ("min_length = 60", true, None, 3),
             (
                 "min_length = 60\nallow_personal_information = false",
                 true,
-                Some(matches.as_str()),
+                Some(BreachStatus::Found),
                 3,
             ),
             ("allow_personal_information = false", false, None, 3),
@@ -252,10 +248,8 @@ mod tests {
                 &mut output,
                 |password| {
                     assert!(enabled);
-                    check_with(password, true, |prefix| {
-                        assert_eq!(prefix, SHA1_PREFIX);
-                        body.map(str::to_owned)
-                    })
+                    assert_eq!(password, PASSWORD);
+                    lookup_status.unwrap_or(BreachStatus::Unavailable)
                 },
             )
             .unwrap();

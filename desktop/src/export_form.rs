@@ -1,4 +1,4 @@
-use std::path::Path;
+use std::path::PathBuf;
 
 use eframe::egui;
 use password_strength_checker::{
@@ -8,7 +8,6 @@ use password_strength_checker::{
 #[derive(Default)]
 pub(super) struct ExportForm {
     format: ExportFormat,
-    destination: String,
     feedback: Option<String>,
 }
 
@@ -18,6 +17,25 @@ impl ExportForm {
         ui: &mut egui::Ui,
         analysis: &PasswordAnalysis,
         policy: Option<&PolicyResult>,
+        breach: BreachStatus,
+        parent: Option<&eframe::Frame>,
+    ) {
+        self.show_with_picker(ui, analysis, policy, breach, |format| {
+            crate::file_dialog(parent)
+                .set_title("Save audit report")
+                .set_file_name(format!("audit.{}", format.extension()))
+                .add_filter(format.to_string(), &[format.extension()])
+                .save_file()
+        });
+    }
+
+    fn show_with_picker(
+        &mut self,
+        ui: &mut egui::Ui,
+        analysis: &PasswordAnalysis,
+        policy: Option<&PolicyResult>,
+        breach: BreachStatus,
+        pick_path: impl FnOnce(ExportFormat) -> Option<PathBuf>,
     ) {
         ui.collapsing("Export audit report", |ui| {
             let previous_format = self.format;
@@ -28,30 +46,26 @@ impl ExportForm {
                         ui.selectable_value(&mut self.format, format, format.to_string());
                     }
                 });
-
-            let label = ui.label("Destination file");
-            let input = ui
-                .add(
-                    egui::TextEdit::singleline(&mut self.destination)
-                        .hint_text(format!("audit.{}", self.format.extension())),
-                )
-                .labelled_by(label.id);
-            if input.changed() || self.format != previous_format {
-                self.feedback = None;
+            if self.format != previous_format {
+                self.clear_feedback();
             }
 
-            let destination = self.destination.trim();
-            if ui
-                .add_enabled(!destination.is_empty(), egui::Button::new("Export report"))
-                .clicked()
-            {
-                let report = AuditReport::new(analysis, BreachStatus::Skipped, policy);
-                self.feedback = Some(match report.save(self.format, Path::new(destination)) {
-                    Ok(()) => "Audit report saved.".to_owned(),
-                    Err(error) => format!("Could not save the audit report: {error}"),
-                });
+            if ui.button("Save report…").clicked() {
+                if let Some(mut destination) = pick_path(self.format) {
+                    let extension = self.format.extension();
+                    if !destination
+                        .extension()
+                        .is_some_and(|value| value.eq_ignore_ascii_case(extension))
+                    {
+                        destination.set_extension(extension);
+                    }
+                    let report = AuditReport::new(analysis, breach, policy);
+                    self.feedback = Some(match report.save(self.format, &destination) {
+                        Ok(()) => format!("Saved: {}", destination.display()),
+                        Err(error) => format!("Could not save the audit report: {error}"),
+                    });
+                }
             }
-
             if let Some(feedback) = &self.feedback {
                 ui.label(feedback);
             }
@@ -72,7 +86,9 @@ mod tests {
         form: &mut ExportForm,
         context: &egui::Context,
         events: Vec<Event>,
+        destination: Option<PathBuf>,
     ) -> egui::FullOutput {
+        let mut destination = destination;
         context.run(
             RawInput {
                 screen_rect: Some(Rect::from_min_size(Pos2::ZERO, egui::vec2(560.0, 530.0))),
@@ -81,10 +97,12 @@ mod tests {
             },
             |context| {
                 egui::CentralPanel::default().show(context, |ui| {
-                    form.show(
+                    form.show_with_picker(
                         ui,
                         &password_strength_checker::evaluate("Ficticio!57"),
                         None,
+                        BreachStatus::NoMatch,
+                        |_| destination.take(),
                     );
                 });
             },
@@ -113,28 +131,39 @@ mod tests {
     }
 
     #[test]
-    fn exporting_from_the_form_writes_selected_format_to_new_path() {
+    fn saving_selects_the_extension_and_includes_the_breach_result() {
         let directory = tempfile::tempdir().unwrap();
-        let path = directory.path().join("audit.md");
+        let path = directory.path().join("audit");
         let mut form = ExportForm {
-            destination: path.to_str().unwrap().to_owned(),
             format: ExportFormat::Markdown,
             ..Default::default()
         };
         let context = egui::Context::default();
         context.style_mut(|style| style.animation_time = 0.0);
-        let closed = frame(&mut form, &context, vec![]);
+        let closed = frame(&mut form, &context, vec![], None);
         frame(
             &mut form,
             &context,
             click_label(closed, "Export audit report"),
+            None,
         );
-        let open = frame(&mut form, &context, vec![]);
-        frame(&mut form, &context, click_label(open, "Export report"));
 
-        let report = std::fs::read_to_string(path).unwrap();
+        let open = frame(&mut form, &context, vec![], None);
+        frame(&mut form, &context, click_label(open, "Save report…"), None);
+        assert!(form.feedback.is_none());
+        assert_eq!(directory.path().read_dir().unwrap().count(), 0);
+
+        let open = frame(&mut form, &context, vec![], None);
+        frame(
+            &mut form,
+            &context,
+            click_label(open, "Save report…"),
+            Some(path.clone()),
+        );
+
+        let report = std::fs::read_to_string(path.with_extension("md")).unwrap();
         assert!(report.starts_with("# Password Security Audit"));
-        assert!(report.contains("Breach status** · Not checked"));
+        assert!(report.contains("Breach status** · No match in dataset"));
         assert!(!report.contains("Ficticio!57"));
     }
 }

@@ -1,19 +1,15 @@
-use generator::{generate, GenerateOptions, LENGTH_RANGE};
 use rpassword::{prompt_password, read_password};
 use std::ffi::OsString;
 use std::io::{self, Write};
 use std::path::PathBuf;
 use std::process::ExitCode;
 
-mod generator;
-
 mod audit;
-mod breaches;
 mod report;
 
-use breaches::check_breaches;
 use password_strength_checker::{
-    evaluate, evaluate_with_personal_info, AuditReport, ExportFormat, PersonalInfo,
+    check_breaches, evaluate, evaluate_with_personal_info, generate, AuditReport, ExportFormat,
+    GenerateOptions, PersonalInfo, LENGTH_RANGE,
 };
 use report::{report, report_breaches};
 
@@ -139,8 +135,8 @@ fn main() -> ExitCode {
                 }
                 ExitCode::SUCCESS
             }
-            Err(_) => {
-                eprintln!("Could not obtain secure randomness from the operating system.");
+            Err(error) => {
+                eprintln!("{error}");
                 ExitCode::FAILURE
             }
         },
