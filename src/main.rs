@@ -7,23 +7,29 @@ use std::process::ExitCode;
 
 mod generator;
 
+mod audit;
 mod breaches;
 mod report;
 
 use breaches::check_breaches;
 use password_strength_checker::{
-    evaluate, evaluate_with_personal_info, PasswordPolicy, PersonalInfo,
+    evaluate, evaluate_with_personal_info, AuditReport, ExportFormat, PersonalInfo,
 };
 use report::{report, report_breaches};
 
 const USAGE: &str = "Usage:
   password-strength-checker [--check-breaches] [--personal-info] [--policy PATH]
+    [--export FORMAT --output PATH]
+  password-strength-checker audit --policy PATH [--check-breaches] [--format FORMAT] [--output PATH]
   password-strength-checker generate [--length N] [--no-symbols]
 
 Options:
   --check-breaches  Check Pwned Passwords over HTTPS using a five-character hash prefix.
   --personal-info   Ask for optional personal details and compare them locally.
   --policy PATH     Evaluate the local TOML password policy at PATH.
+  --export FORMAT   Save an interactive analysis to a new file.
+  --format FORMAT   Audit format (json by default). Formats: json, csv, html, pdf, markdown.
+  --output PATH     Save to a new file. Audit writes to stdout when omitted.
   --length N        Generate N characters (16–256; default: 24).
   --no-symbols      Generate using only ASCII letters and digits.
   -h, --help        Show this help.";
@@ -33,6 +39,8 @@ struct AnalyzeOptions {
     check_breaches: bool,
     personal_info: bool,
     policy_path: Option<PathBuf>,
+    export_format: Option<ExportFormat>,
+    output_path: Option<PathBuf>,
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -55,11 +63,19 @@ fn parse_args(args: impl Iterator<Item = OsString>) -> Result<Command, &'static 
             Some("--check-breaches") if !options.check_breaches => options.check_breaches = true,
             Some("--personal-info") if !options.personal_info => options.personal_info = true,
             Some("--policy") if options.policy_path.is_none() => {
-                let path = args
-                    .next()
-                    .filter(|value| !value.is_empty() && !value.to_string_lossy().starts_with('-'))
-                    .ok_or("--policy requires a file path.")?;
-                options.policy_path = Some(PathBuf::from(path));
+                options.policy_path = Some(audit::path_argument(
+                    args.next(),
+                    "--policy requires a file path.",
+                )?);
+            }
+            Some("--export") if options.export_format.is_none() => {
+                options.export_format = Some(audit::format_argument(args.next())?);
+            }
+            Some("--output") if options.output_path.is_none() => {
+                options.output_path = Some(audit::path_argument(
+                    args.next(),
+                    "--output requires a new file path.",
+                )?);
             }
             Some("-h" | "--help")
                 if options == AnalyzeOptions::default() && args.peek().is_none() =>
@@ -68,6 +84,9 @@ fn parse_args(args: impl Iterator<Item = OsString>) -> Result<Command, &'static 
             }
             _ => return Err("Invalid arguments."),
         }
+    }
+    if options.export_format.is_some() != options.output_path.is_some() {
+        return Err("Interactive export requires both --export FORMAT and --output PATH.");
     }
     Ok(Command::Analyze(options))
 }
@@ -105,7 +124,12 @@ fn parse_generate_args(args: impl Iterator<Item = OsString>) -> Result<Command, 
 }
 
 fn main() -> ExitCode {
-    match parse_args(std::env::args_os().skip(1)) {
+    let mut args = std::env::args_os().skip(1).peekable();
+    if args.peek().is_some_and(|arg| arg == "audit") {
+        args.next();
+        return audit::launch(args);
+    }
+    match parse_args(args) {
         Ok(Command::Analyze(options)) => analyze(options),
         Ok(Command::Generate(options)) => match generate(options) {
             Ok(password) => {
@@ -132,23 +156,17 @@ fn main() -> ExitCode {
 }
 
 fn analyze(options: AnalyzeOptions) -> ExitCode {
-    let policy = if let Some(path) = options.policy_path {
-        let config = match std::fs::read_to_string(path) {
-            Ok(config) => config,
-            Err(error) => {
-                eprintln!("Could not read the password policy: {error}");
-                return ExitCode::FAILURE;
-            }
-        };
-        match config.parse::<PasswordPolicy>() {
-            Ok(policy) => Some(policy),
-            Err(error) => {
-                eprintln!("Invalid password policy: {}", error.message());
-                return ExitCode::FAILURE;
-            }
+    let policy = match options
+        .policy_path
+        .as_deref()
+        .map(audit::load_policy)
+        .transpose()
+    {
+        Ok(policy) => policy,
+        Err(error) => {
+            eprintln!("{error}");
+            return ExitCode::FAILURE;
         }
-    } else {
-        None
     };
 
     println!("========== PASSWORD STRENGTH CHECKER ==========");
@@ -171,11 +189,21 @@ fn analyze(options: AnalyzeOptions) -> ExitCode {
                 evaluate(&password)
             };
             report(&analysis);
-            if let Some(policy) = &policy {
+            let policy_result = policy.as_ref().map(|policy| policy.evaluate(&analysis));
+            if let Some(policy_result) = &policy_result {
                 println!("\n========== SECURITY POLICY ==========\n");
-                println!("{}", policy.evaluate(&analysis));
+                println!("{policy_result}");
             }
-            report_breaches(check_breaches(&password, options.check_breaches));
+            let breach = check_breaches(&password, options.check_breaches);
+            report_breaches(breach);
+            if let (Some(format), Some(path)) = (options.export_format, options.output_path) {
+                let report = AuditReport::new(&analysis, breach, policy_result.as_ref());
+                if let Err(error) = report.save(format, &path) {
+                    eprintln!("Could not write the audit report: {error}");
+                    return ExitCode::FAILURE;
+                }
+                println!("Audit report saved.");
+            }
             ExitCode::SUCCESS
         }
         Err(_) => {

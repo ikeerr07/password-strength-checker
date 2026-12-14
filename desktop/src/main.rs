@@ -1,3 +1,5 @@
+mod export_form;
+
 use eframe::egui;
 use password_strength_checker::{
     evaluate_with_personal_info, PasswordAnalysis, PasswordPolicy, PersonalInfo, SecurityStatus,
@@ -34,6 +36,7 @@ struct PasswordApp {
     policy: Option<PasswordPolicy>,
     policy_error: Option<String>,
     initial_focus_set: bool,
+    export_form: export_form::ExportForm,
 }
 
 impl eframe::App for PasswordApp {
@@ -59,10 +62,13 @@ impl PasswordApp {
 
                     if let Some(analysis) = &self.analysis {
                         show_analysis(ui, analysis);
-                        if let Some(policy) = &self.policy {
+                        let policy = self.policy.as_ref().map(|policy| policy.evaluate(analysis));
+                        if let Some(policy) = &policy {
                             ui.add_space(12.0);
-                            ui.label(policy.evaluate(analysis).to_string());
+                            ui.label(policy.to_string());
                         }
+                        ui.add_space(12.0);
+                        self.export_form.show(ui, analysis, policy.as_ref());
                     } else if self.password.is_empty() {
                         ui.label("Enter a password to see its estimated strength.");
                     } else {
@@ -108,6 +114,7 @@ impl PasswordApp {
             }
             let analyze = ui.add_enabled(!self.password.is_empty(), egui::Button::new("Analyze"));
             if !self.password.is_empty() && (analyze.clicked() || enter) {
+                self.export_form.clear_feedback();
                 self.analysis = Some(evaluate_with_personal_info(
                     &self.password,
                     &self.personal_info,

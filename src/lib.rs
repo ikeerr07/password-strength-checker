@@ -20,6 +20,11 @@ mod personal_info;
 mod policies;
 mod scoring;
 
+#[cfg(feature = "reports")]
+mod export;
+#[cfg(feature = "reports")]
+mod reporting;
+
 #[cfg(all(feature = "wasm", target_arch = "wasm32"))]
 mod wasm;
 
@@ -31,3 +36,6 @@ pub use patterns::{PatternResult, PatternRule, PatternType};
 pub use personal_info::{PersonalInfo, PersonalInfoKind, PersonalInfoResult};
 pub use policies::{PasswordPolicy, PolicyFinding, PolicyResult, PolicyStatus};
 pub use scoring::{SecurityResult, SecurityStatus};
+
+#[cfg(feature = "reports")]
+pub use export::{AuditReport, BreachStatus, ExportFormat};

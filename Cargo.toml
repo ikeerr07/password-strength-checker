@@ -19,8 +19,9 @@ required-features = ["cli"]
 
 [features]
 default = ["cli"]
-cli = ["dep:rpassword", "dep:sha1", "dep:ureq", "dep:getrandom"]
+cli = ["reports", "dep:rpassword", "dep:sha1", "dep:ureq", "dep:getrandom"]
 wasm = ["dep:wasm-bindgen"]
+reports = ["dep:csv", "dep:pdf-writer", "dep:serde_json", "dep:tempfile"]
 
 [dependencies]
 rpassword = { version = "7", optional = true }
@@ -29,6 +30,10 @@ ureq = { version = "3.6", default-features = false, features = ["rustls"], optio
 getrandom = { version = "0.4", optional = true }
 serde = { version = "1", features = ["derive"] }
 toml = { version = "1", default-features = false, features = ["std", "parse", "serde"] }
+csv = { version = "1.4", optional = true }
+pdf-writer = { version = "0.14", optional = true }
+serde_json = { version = "1", optional = true }
+tempfile = { version = "3", optional = true }
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 wasm-bindgen = { version = "0.2", optional = true }

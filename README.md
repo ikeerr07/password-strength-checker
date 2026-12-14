@@ -86,6 +86,57 @@ La tabla `[password_policy]` es obligatoria. Los mínimos omitidos valen 0 y ace
 
 El informe muestra `PASSED`, `FAILED` o `INCOMPLETE` junto a la puntuación habitual. Si la comprobación personal es obligatoria pero se omitió, el informe indica el requisito pendiente. Cuando también hay un incumplimiento confirmado, el estado es `FAILED` y se muestran ambos hallazgos.
 
+## Exportar un informe
+
+En la ventana, analiza una contraseña y abre **Export audit report**. Selecciona un formato e introduce la ruta de un archivo nuevo. En modo interactivo desde la CLI:
+
+```bash
+cargo run -p password-strength-checker -- --export pdf --output audit.pdf
+```
+
+Puedes combinarlo con `--policy policy.toml`, `--personal-info` o `--check-breaches`. La ventana funciona sin conexión, por lo que sus informes indican que la consulta de filtraciones se omitió. Los formatos disponibles son JSON, CSV, HTML, PDF y Markdown. La exportación no sobrescribe archivos existentes.
+
+Los informes incluyen puntuación, clasificación, entropía ajustada, patrones, estado de filtraciones, resultado de política y recomendaciones. No contienen la contraseña, su hash, el prefijo del hash ni los datos personales facilitados. El JSON incluye `schema_version` para consumidores externos. El CSV usa una fila por análisis y codifica las listas de patrones y recomendaciones como JSON dentro de sus columnas.
+
+## Automatizar auditorías
+
+`audit` lee una única línea UTF-8 de una entrada estándar redirigida o una tubería. Acepta LF o CRLF como final de línea y conserva los espacios de la contraseña. Por defecto escribe JSON en la salida estándar. Usa `--format` para cambiar de formato y `--output` para guardar en un archivo nuevo. Los mensajes de diagnóstico salen por stderr.
+
+```bash
+cargo build --locked -p password-strength-checker
+printf '%s
+' 'vQ7!xR9^fZ6$mK2#' | target/debug/password-strength-checker audit --policy policy.toml
+```
+
+La entrada del ejemplo es ficticia. Para integrar la CLI en CyberGuard AI u otra aplicación, invoca el binario con `audit --policy PATH`, envía la entrada por stdin, lee el JSON y comprueba el código de salida. `--check-breaches` activa una consulta HTTPS opcional. El modo no interactivo no pide datos personales. Si la política exige esa comprobación, el informe indica el requisito pendiente y el código es 3.
+
+| Código | Significado |
+|---:|---|
+| 0 | Política superada |
+| 1 | Política incumplida |
+| 2 | Contraseña encontrada en filtraciones conocidas |
+| 3 | Error de ejecución o comprobación requerida sin resultado |
+
+La prioridad, si coinciden estados, es **3 → 2 → 1 → 0**. Por ejemplo, una coincidencia en filtraciones gana frente a un incumplimiento de política, y una evaluación requerida incompleta tiene prioridad sobre ambos.
+
+### GitHub Actions y GitLab CI
+
+El [workflow de GitHub Actions](.github/workflows/audit.yml) ejecuta las pruebas del workspace y verifica los códigos 0, 1 y 3 con entradas ficticias. Las pruebas unitarias simulan respuestas de filtraciones para cubrir también el código 2.
+
+Ejemplo para `.gitlab-ci.yml`:
+
+```yaml
+password-audit:
+  image: rust:1
+  script:
+    - cargo test --locked -p password-strength-checker
+    - cargo build --locked -p password-strength-checker
+    - printf '[password_policy]\nmin_length = 15\nallow_common_passwords = false\n' > ci-policy.toml
+    - printf '%s\n' 'vQ7!xR9^fZ6$mK2#' | target/debug/password-strength-checker audit --policy ci-policy.toml
+```
+
+Los ejemplos en ambos servicios usan únicamente entradas ficticias. [Sintaxis de GitHub Actions](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax) · [Sintaxis de GitLab CI](https://docs.gitlab.com/ci/yaml/)
+
 ## Arquitectura
 
 - `lib.rs`: expone el evaluador local que comparten la CLI y la ventana.
@@ -100,6 +151,8 @@ El informe muestra `PASSED`, `FAILED` o `INCOMPLETE` junto a la puntuación habi
 - `patterns_helper.rs`: ocho detectores, sus pruebas y las representaciones compartidas de la contraseña.
 - `scoring.rs`: puntuación heurística y recomendaciones.
 - `report.rs`: informe de terminal sin contraseña ni fragmentos de esta.
+- `export.rs` y `reporting/`: datos permitidos del informe y exportadores.
+- `audit.rs`: entrada no interactiva y códigos de salida.
 
 ## Criterios de detección
 
