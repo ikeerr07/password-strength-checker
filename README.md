@@ -26,6 +26,17 @@ La consulta se realiza una vez, después de introducir la contraseña. La aplica
 
 El informe indica si la contraseña aparece en el conjunto consultado, si no hay coincidencias, si la consulta falló o si se omitió. Una coincidencia muestra una advertencia y recomienda cambiar la contraseña donde se utilice. La puntuación local se presenta también cuando la consulta falla o agota su tiempo de espera de cinco segundos. Una búsqueda sin coincidencias solo informa sobre el conjunto consultado.
 
+## Generar contraseñas
+
+```bash
+cargo run -- generate
+cargo run -- generate --length 32 --no-symbols
+```
+
+Por defecto, `generate` produce 24 caracteres del conjunto de letras ASCII, dígitos y símbolos. `--length` admite valores de 16 a 256 y `--no-symbols` restringe la salida a letras y dígitos. Cada posición se elige uniformemente con la fuente aleatoria del sistema operativo.
+
+El comando escribe la contraseña seguida de un salto de línea en la salida estándar. Los errores van a la salida de error. La generación funciona sin conexión y no guarda la contraseña.
+
 ## Arquitectura
 
 - `main.rs`: opciones de la CLI, entrada oculta y coordinación del informe.

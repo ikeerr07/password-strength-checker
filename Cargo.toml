@@ -8,3 +8,4 @@ rust-version = "1.85"
 rpassword = "7"
 sha1 = { version = "0.11", default-features = false }
 ureq = { version = "3.6", default-features = false, features = ["rustls"] }
+getrandom = "0.4"
