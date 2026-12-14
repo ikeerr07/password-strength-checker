@@ -1,8 +1,8 @@
-use crate::guesses::{minimum_bits, Match};
+use crate::guesses::{cheapest_split, Match};
 use crate::patterns_helper::{
-    detect_alphabetic_sequences, detect_common_words, detect_dates, detect_keyboard_patterns,
-    detect_leetspeak, detect_numeric_sequences, detect_repeated_chars, detect_repeated_patterns,
-    Detector, PatternInput,
+    detect_alphabetic_sequences, detect_common_words, detect_dates, detect_dictionary_words,
+    detect_keyboard_patterns, detect_leetspeak, detect_names, detect_numeric_sequences,
+    detect_repeated_chars, detect_repeated_patterns, Detector, PatternInput,
 };
 
 #[derive(Debug, PartialEq, Eq, Clone, Copy)]
@@ -16,6 +16,8 @@ pub enum PatternType {
     Dates,
     RepeatedPatt,
     Leetspeak,
+    DictionaryWords,
+    Names,
 }
 
 /// Metadata for a detector, without the matched password text.
@@ -54,8 +56,8 @@ impl PatternType {
         },
         PatternRule {
             kind: Self::Common,
-            label: "Common words",
-            recommendation: "Avoid common passwords or predictable words.",
+            label: "Common passwords",
+            recommendation: "Avoid common or leaked passwords.",
             detect: detect_common_words,
         },
         PatternRule {
@@ -76,10 +78,23 @@ impl PatternType {
             recommendation: "Avoid predictable substitutions in common words.",
             detect: detect_leetspeak,
         },
+        PatternRule {
+            kind: Self::DictionaryWords,
+            label: "Dictionary words",
+            recommendation: "Avoid single words; combine several random, unrelated words.",
+            detect: detect_dictionary_words,
+        },
+        PatternRule {
+            kind: Self::Names,
+            label: "Names or surnames",
+            recommendation: "Avoid names and surnames, especially your own or relatives'.",
+            detect: detect_names,
+        },
     ];
 }
 
-/// Matched categories and the number of unique positions they cover.
+/// Categories used by the cheapest way to guess the password, and the number
+/// of unique positions they cover.
 pub struct PatternResult {
     pub patterns_detected: Vec<&'static PatternRule>,
     pub covered_chars: usize,
@@ -87,32 +102,46 @@ pub struct PatternResult {
 
 #[cfg(test)]
 pub fn patterns(password: &str) -> PatternResult {
-    analyze(password, 0.0).0
+    let length = password.chars().count();
+    analyze(
+        password,
+        crate::entropy::bits_per_character(password, length),
+    )
+    .0
 }
 
-/// Detects patterns and returns, with them, the fewest bits needed to guess
-/// the password when an unmatched character costs `bits_per_char`.
+/// Detects patterns and prices the cheapest way to guess the password, when
+/// an unmatched character costs `bits_per_char`. Only the patterns used by
+/// that split are reported, so every reported pattern lowers the estimate.
 pub(crate) fn analyze(password: &str, bits_per_char: f64) -> (PatternResult, f64) {
     let input = PatternInput::new(password);
-    let mut covered = vec![false; input.chars.len()];
     let mut matches: Vec<Match> = Vec::new();
-    let mut patterns_detected = Vec::new();
+    let mut rules: Vec<&'static PatternRule> = Vec::new();
     for rule in PatternType::RULES {
-        let before = matches.len();
         (rule.detect)(&input, &mut |found| {
-            covered[found.range.clone()].fill(true);
             matches.push(found);
+            rules.push(rule);
         });
-        if matches.len() > before {
-            patterns_detected.push(rule);
-        }
     }
-    let bits = minimum_bits(&matches, input.chars.len(), bits_per_char);
+    let estimate = cheapest_split(&matches, input.chars.len(), bits_per_char);
+    let mut covered = vec![false; input.chars.len()];
+    for &index in &estimate.used {
+        covered[matches[index].range.clone()].fill(true);
+    }
+    let patterns_detected = PatternType::RULES
+        .iter()
+        .filter(|rule| {
+            estimate
+                .used
+                .iter()
+                .any(|&index| rules[index].kind == rule.kind)
+        })
+        .collect();
     let result = PatternResult {
         patterns_detected,
         covered_chars: covered.into_iter().filter(|&value| value).count(),
     };
-    (result, bits)
+    (result, estimate.bits)
 }
 
 #[cfg(test)]
@@ -120,21 +149,32 @@ mod tests {
     use super::*;
 
     #[test]
-    fn collects_multiple_types() {
+    fn reports_only_the_patterns_of_the_cheapest_split() {
+        // "1234" is also a keyboard path and a leaked password, but the
+        // numeric sequence from an obvious start is the cheapest explanation.
         let result = patterns("Password1234!");
         let kinds: Vec<_> = result
             .patterns_detected
             .iter()
             .map(|rule| rule.kind)
             .collect();
-        assert_eq!(
-            kinds,
-            [
-                PatternType::Numeric,
-                PatternType::KeyboardPatterns,
-                PatternType::Common,
-            ]
-        );
+        assert_eq!(kinds, [PatternType::Numeric, PatternType::Common]);
+        assert_eq!(result.covered_chars, 12);
+    }
+
+    #[cfg(feature = "dictionaries")]
+    #[test]
+    fn separates_leaked_passwords_from_words_and_names() {
+        let kinds = |password| {
+            patterns(password)
+                .patterns_detected
+                .iter()
+                .map(|rule| rule.kind)
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(kinds("trustno1"), [PatternType::Common]);
+        assert_eq!(kinds("Fictional#99"), [PatternType::DictionaryWords]);
+        assert_eq!(kinds("Fernandez*Qz8"), [PatternType::Names]);
     }
 
     #[test]

@@ -47,43 +47,80 @@ impl Match {
     }
 }
 
-/// Fewest bits needed to guess `len` scalars given the detected matches, where
-/// a character outside every match costs `bits_per_char`.
-pub(crate) fn minimum_bits(matches: &[Match], len: usize, bits_per_char: f64) -> f64 {
-    let mut by_end: Vec<Vec<&Match>> = vec![Vec::new(); len + 1];
-    for found in matches {
-        debug_assert!(found.range.start < found.range.end && found.range.end <= len);
-        by_end[found.range.end].push(found);
-    }
-    cheapest(0..len, &by_end, bits_per_char)
+/// The cheapest way to guess a password.
+#[derive(Debug, PartialEq)]
+pub(crate) struct Estimate {
+    /// Base-2 logarithm of the guesses needed.
+    pub bits: f64,
+    /// Indices of the matches it uses, including those inside repeated blocks.
+    pub used: Vec<usize>,
 }
 
-fn cheapest(span: Range<usize>, by_end: &[Vec<&Match>], bits_per_char: f64) -> f64 {
+/// Fewest bits needed to guess `len` scalars given the detected matches, where
+/// a character outside every match costs `bits_per_char`.
+pub(crate) fn cheapest_split(matches: &[Match], len: usize, bits_per_char: f64) -> Estimate {
+    let mut by_end: Vec<Vec<usize>> = vec![Vec::new(); len + 1];
+    for (index, found) in matches.iter().enumerate() {
+        debug_assert!(found.range.start < found.range.end && found.range.end <= len);
+        by_end[found.range.end].push(index);
+    }
+    cheapest(0..len, matches, &by_end, bits_per_char)
+}
+
+fn cheapest(
+    span: Range<usize>,
+    matches: &[Match],
+    by_end: &[Vec<usize>],
+    bits_per_char: f64,
+) -> Estimate {
     let floor = MIN_SUBMATCH_GUESSES.log2();
-    // best[i] is the cheapest way to guess the first i scalars of the span.
+    // best[i] is the cheapest way to guess the first i scalars of the span;
+    // choice[i] is the match that ends there in it, if any, with the matches
+    // used inside its repeated block.
     let mut best = vec![0.0; span.len() + 1];
+    let mut choice: Vec<Option<(usize, Vec<usize>)>> = vec![None; span.len() + 1];
     for end in span.start + 1..=span.end {
         let offset = end - span.start;
-        let mut cost = best[offset - 1] + bits_per_char;
-        for found in &by_end[end] {
+        best[offset] = best[offset - 1] + bits_per_char;
+        for &index in &by_end[end] {
+            let found = &matches[index];
             if found.range.start < span.start {
                 continue;
             }
-            let mut bits = match found.cost {
-                Cost::Bits(bits) => bits,
+            let (mut bits, inner) = match found.cost {
+                Cost::Bits(bits) => (bits, Vec::new()),
                 Cost::Repeat { block_len, count } => {
                     let block = found.range.start..found.range.start + block_len;
-                    cheapest(block, by_end, bits_per_char) + (count as f64).log2()
+                    let block = cheapest(block, matches, by_end, bits_per_char);
+                    (block.bits + (count as f64).log2(), block.used)
                 }
             };
             if found.range != span {
                 bits = bits.max(floor);
             }
-            cost = cost.min(best[found.range.start - span.start] + bits);
+            let cost = best[found.range.start - span.start] + bits;
+            if cost < best[offset] {
+                best[offset] = cost;
+                choice[offset] = Some((index, inner));
+            }
         }
-        best[offset] = cost;
     }
-    best[span.len()]
+    let mut used = Vec::new();
+    let mut offset = span.len();
+    while offset > 0 {
+        match choice[offset].take() {
+            Some((index, inner)) => {
+                used.push(index);
+                used.extend(inner);
+                offset = matches[index].range.start - span.start;
+            }
+            None => offset -= 1,
+        }
+    }
+    Estimate {
+        bits: best[span.len()],
+        used,
+    }
 }
 
 /// `n` choose `k`, as a float to avoid overflow in long inputs.
@@ -164,18 +201,18 @@ mod tests {
 
     #[test]
     fn without_matches_every_character_is_brute_forced() {
-        assert_eq!(minimum_bits(&[], 5, BITS), 20.0);
-        assert_eq!(minimum_bits(&[], 0, BITS), 0.0);
+        assert_eq!(cheapest_split(&[], 5, BITS).bits, 20.0);
+        assert_eq!(cheapest_split(&[], 0, BITS).bits, 0.0);
     }
 
     #[test]
     fn a_match_spanning_the_whole_password_has_no_floor() {
-        assert_eq!(minimum_bits(&[bits(0..8, 0.0)], 8, BITS), 0.0);
+        assert_eq!(cheapest_split(&[bits(0..8, 0.0)], 8, BITS).bits, 0.0);
     }
 
     #[test]
     fn partial_matches_pay_at_least_the_floor() {
-        let result = minimum_bits(&[bits(0..8, 0.0)], 9, BITS);
+        let result = cheapest_split(&[bits(0..8, 0.0)], 9, BITS).bits;
         assert!((result - (MIN_SUBMATCH_GUESSES.log2() + BITS)).abs() < 1e-9);
     }
 
@@ -183,12 +220,24 @@ mod tests {
     fn picks_the_cheapest_combination_of_overlapping_matches() {
         // 0..6 is cheap on its own; 0..4 + 4..8 is cheaper than 0..6 + 2 chars.
         let matches = [bits(0..6, 7.0), bits(0..4, 6.0), bits(4..8, 6.0)];
-        assert_eq!(minimum_bits(&matches, 8, BITS), 12.0);
+        assert_eq!(
+            cheapest_split(&matches, 8, BITS),
+            Estimate {
+                bits: 12.0,
+                used: vec![2, 1],
+            }
+        );
+    }
+
+    #[test]
+    fn unused_matches_are_left_out() {
+        // Two characters of brute force (8 bits) beat a 30-bit match.
+        assert!(cheapest_split(&[bits(0..2, 30.0)], 2, BITS).used.is_empty());
     }
 
     #[test]
     fn never_costs_more_than_brute_force() {
-        assert_eq!(minimum_bits(&[bits(0..2, 30.0)], 2, BITS), 8.0);
+        assert_eq!(cheapest_split(&[bits(0..2, 30.0)], 2, BITS).bits, 8.0);
     }
 
     #[test]
@@ -201,7 +250,13 @@ mod tests {
             },
         };
         let word = bits(0..6, 10.0);
-        assert_eq!(minimum_bits(&[repeat, word], 12, BITS), 11.0);
+        assert_eq!(
+            cheapest_split(&[repeat, word], 12, BITS),
+            Estimate {
+                bits: 11.0,
+                used: vec![0, 1],
+            }
+        );
     }
 
     #[test]
