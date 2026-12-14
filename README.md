@@ -208,7 +208,7 @@ Ejemplos ficticios
 | `aBcDeFgH*Xf2!rU8^mQ5` | 91.0 | 91 | Con la misma longitud, la secuencia ocupa ocho posiciones. |
 | `zK9*Xf2!` | 52.4 | 52 | Sin patrones, la entropía ajustada coincide con la estimada. |
 
-La puntuación es una estimación relativa según las reglas y el diccionario del proyecto. El modelo desconoce el contexto de la contraseña y abarca un conjunto limitado de patrones: una palabra que no está en los diccionarios se cuenta como caracteres aleatorios. El resultado de la comprobación de filtraciones se muestra por separado. Se recomienda usar contraseñas únicas generadas aleatoriamente y MFA.
+La puntuación es una estimación relativa según las reglas y el diccionario del proyecto. Su validación frente a zxcvbn está en [`docs/validation.md`](docs/validation.md). El modelo desconoce el contexto de la contraseña y abarca un conjunto limitado de patrones: una palabra que no está en los diccionarios se cuenta como caracteres aleatorios. El resultado de la comprobación de filtraciones se muestra por separado. Se recomienda usar contraseñas únicas generadas aleatoriamente y MFA.
 
 ## Estimación de entropía
 
@@ -270,4 +270,6 @@ El puente ejecuta el mismo evaluador local que usan la CLI y la ventana. Devuelv
 
 ## Pruebas
 
-Los tests unitarios comprueban los límites de longitud, las categorías de complejidad, los diez detectores, las puntuaciones y la estimación en bits. Las pruebas que dependen del contenido de los diccionarios solo se ejecutan con la opción `dictionaries`; el workflow también ejecuta la biblioteca sin ella. La comprobación de filtraciones se prueba con respuestas simuladas y contraseñas ficticias, sin acceso a la red. `Cargo.lock` fija las versiones de las dependencias.
+Los tests unitarios comprueban los límites de longitud, las categorías de complejidad, los diez detectores, las puntuaciones y la estimación en bits. Las pruebas que dependen del contenido de los diccionarios solo se ejecutan con la opción `dictionaries`; el workflow también ejecuta la biblioteca sin ella. La comprobación de filtraciones se prueba con respuestas simuladas y contraseñas ficticias, sin acceso a la red.
+
+[`tests/validation.rs`](tests/validation.rs) evalúa un conjunto de 84 contraseñas clasificadas por categorías ([`tests/validation/passwords.tsv`](tests/validation/passwords.tsv)): contraseñas filtradas, construcciones predecibles, frases de contraseña y cadenas aleatorias. Comprueba que cada categoría obtiene la clasificación esperada y compara los resultados con [zxcvbn](https://github.com/shssoichiro/zxcvbn-rs), que solo se usa en las pruebas: la correlación de Spearman debe ser al menos 0,85, lo que zxcvbn adivina en un millón de intentos no puede superar Weak y lo que aquí es Very Strong también debe serlo para zxcvbn. El informe completo está en [`docs/validation.md`](docs/validation.md) y se regenera con `cargo run -p password-strength-checker --example validation_report > docs/validation.md`. `Cargo.lock` fija las versiones de las dependencias.
