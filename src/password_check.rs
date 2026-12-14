@@ -17,7 +17,7 @@ pub fn evaluate(password: &str) -> PasswordAnalysis {
     let complexity = complexity(password);
     let patterns = patterns(password);
     let entropy = estimate(password, length.count, patterns.covered_chars);
-    let security = scoring(&length, &complexity, &patterns);
+    let security = scoring(&length, &complexity, &patterns, &entropy);
     PasswordAnalysis {
         length,
         complexity,
@@ -52,9 +52,9 @@ mod tests {
     fn scores_at_length_boundaries() {
         for (password, score, status) in [
             ("zK9*Xf2", 19, SecurityStatus::VeryWeak),
-            ("zK9*Xf2!", 52, SecurityStatus::Moderate),
-            ("zK9*Xf2!rU8^mQ", 59, SecurityStatus::Moderate),
-            ("zK9*Xf2!rU8^mQ5", 80, SecurityStatus::VeryStrong),
+            ("zK9*Xf2!", 53, SecurityStatus::Fair),
+            ("zK9*Xf2!rU8^mQ", 59, SecurityStatus::Fair),
+            ("zK9*Xf2!rU8^mQ5", 85, SecurityStatus::VeryStrong),
         ] {
             let result = evaluate(password).security;
             assert_eq!(result.score, score);
@@ -116,7 +116,7 @@ mod tests {
     fn common_word_with_a_short_suffix_remains_weak() {
         let analysis = evaluate("Password123!");
         assert_eq!(analysis.patterns.covered_chars, 8);
-        assert_eq!(analysis.security.score, 22);
+        assert_eq!(analysis.security.score, 23);
         assert_eq!(analysis.security.status, SecurityStatus::Weak);
     }
 
@@ -125,7 +125,7 @@ mod tests {
         let analysis = evaluate("luna cobre tilo musgo");
         assert_eq!(analysis.complexity.score, 1);
         assert_eq!(analysis.patterns.covered_chars, 0);
-        assert_eq!(analysis.security.score, 85);
+        assert_eq!(analysis.security.score, 88);
         assert_eq!(analysis.security.status, SecurityStatus::VeryStrong);
     }
 

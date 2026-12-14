@@ -56,7 +56,7 @@ pub fn report(analysis: &PasswordAnalysis) {
         "-".repeat(20 - filled),
         security.score
     );
-    println!("Estimated strength: {:?}", security.status);
+    println!("Estimated strength: {}", security.status);
     println!("\nRecommendations:");
     for recommendation in &security.recommendations {
         println!("- {}", recommendation);
