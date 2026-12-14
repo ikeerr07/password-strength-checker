@@ -1,3 +1,4 @@
+use crate::breaches::BreachStatus;
 use crate::password_check::PasswordAnalysis;
 use crate::patterns::PatternType;
 
@@ -52,6 +53,18 @@ pub fn report(analysis: &PasswordAnalysis) {
     for recommendation in &security.recommendations {
         println!("- {}", recommendation);
     }
-    println!("\nHeuristic estimate only; no breach check or entropy measurement.");
-    println!("====================================\n");
+    println!("\nHeuristic score based on the local analysis.");
+}
+
+pub fn report_breaches(status: BreachStatus) {
+    println!("\n========== BREACH CHECK ==========\n");
+    let message = match status {
+        BreachStatus::Skipped => "Not checked. Use --check-breaches to query Pwned Passwords.",
+        BreachStatus::Found => {
+            "WARNING: Password found in known breaches. Change it wherever you use it."
+        }
+        BreachStatus::NoMatch => "No match in the Pwned Passwords dataset.",
+        BreachStatus::Unavailable => "Breach check unavailable.",
+    };
+    println!("{message}\n");
 }
