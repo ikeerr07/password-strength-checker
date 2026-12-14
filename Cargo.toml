@@ -25,7 +25,7 @@ required-features = ["dictionaries"]
 default = ["cli"]
 cli = ["reports", "breach-check", "generate", "dictionaries", "dep:rpassword"]
 dictionaries = []
-breach-check = ["dep:sha1", "dep:ureq"]
+breach-check = ["dep:sha1", "dep:ureq", "dep:aws-lc-rs"]
 generate = ["dep:getrandom"]
 wasm = ["dep:wasm-bindgen"]
 reports = ["dep:csv", "dep:pdf-writer", "dep:serde_json", "dep:tempfile"]
@@ -47,6 +47,11 @@ tempfile = { version = "3", optional = true }
 [dev-dependencies]
 # Reference estimator for the validation tests; not part of any build.
 zxcvbn = { version = "3.1", default-features = false }
+
+# rustls uses aws-lc-rs. On Windows, use its prebuilt NASM objects so that a
+# C compiler is enough to build, as on Linux and macOS.
+[target.'cfg(windows)'.dependencies]
+aws-lc-rs = { version = "1", default-features = false, features = ["aws-lc-sys", "prebuilt-nasm"], optional = true }
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 wasm-bindgen = { version = "0.2", optional = true }

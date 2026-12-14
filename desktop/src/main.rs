@@ -1,3 +1,6 @@
+// Release builds on Windows open only the window, without a console.
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
 mod breach_check;
 mod export_form;
 mod generator_form;
