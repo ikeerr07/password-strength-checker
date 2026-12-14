@@ -1,6 +1,5 @@
 use std::fmt;
 
-use crate::complexity::ComplexityResult;
 use crate::entropy::EntropyAnalysis;
 use crate::length::LengthResult;
 use crate::patterns::PatternResult;
@@ -49,19 +48,11 @@ pub struct SecurityResult {
 // A local heuristic, not an entropy estimate or a guarantee of security.
 pub fn scoring(
     length: &LengthResult,
-    complexity: &ComplexityResult,
     patterns: &PatternResult,
     entropy: &EntropyAnalysis,
 ) -> SecurityResult {
-    let length_points = length.count.saturating_mul(3).min(60);
-    let variety_points = complexity.score.min(4) * 4;
-    // The base entropy is used here because coverage is applied below to all points.
-    let entropy_points = ((entropy.estimated_bits / 4.0) as usize).min(24);
-    let base = length_points + variety_points + entropy_points;
-    let uncovered = length.count - patterns.covered_chars;
-    let mut score = (base as u128 * uncovered as u128)
-        .checked_div(length.count as u128)
-        .unwrap_or(0) as usize;
+    // One point per bit an attacker must guess, after detected patterns.
+    let mut score = (entropy.adjusted_bits as usize).min(100);
     if length.count < 8 {
         score = score.min(19);
     } else if length.count < 15 {

@@ -17,6 +17,7 @@ mod complexity;
 mod entropy;
 #[cfg(feature = "generate")]
 mod generator;
+mod guesses;
 mod length;
 mod password_check;
 mod patterns;

@@ -160,58 +160,60 @@ Si usas el SDK, `evaluate(&str)` toma prestada la entrada. Protege y limpia los 
 - `password_check.rs`: `evaluate(&str)` devuelve el análisis completo como datos.
 - `length.rs`: longitud por valores escalares Unicode; 0–7, 8–14, 15–19, 20+.
 - `complexity.rs`: cuatro categorías, puntuación de 0 a 4; letras y números Unicode, puntuación ASCII.
-- `entropy.rs`: estimación en bits a partir del alfabeto inferido y la cobertura de patrones.
-- `patterns.rs`: catálogo de detectores con sus etiquetas y recomendaciones, y cálculo de la cobertura conjunta.
-- `patterns_helper.rs`: ocho detectores, sus pruebas y las representaciones compartidas de la contraseña.
-- `scoring.rs`: puntuación heurística y recomendaciones.
+- `entropy.rs`: estimación en bits a partir del alfabeto inferido y entropía ajustada según el modelo de intentos.
+- `guesses.rs`: modelo de intentos; coste de cada patrón y elección de la descomposición más barata.
+- `patterns.rs`: catálogo de detectores con sus etiquetas y recomendaciones, cobertura conjunta y coste mínimo en intentos.
+- `patterns_helper.rs`: ocho detectores con el coste en intentos de cada coincidencia, sus pruebas y las representaciones compartidas de la contraseña.
+- `scoring.rs`: puntuación a partir de la entropía ajustada y recomendaciones.
 - `report.rs`: informe de terminal sin contraseña ni fragmentos de esta.
 - `export.rs` y `reporting/`: datos permitidos del informe y exportadores.
 - `audit.rs`: entrada no interactiva y códigos de salida.
 
 ## Criterios de detección
 
-| Detector | Regla |
-|---|---|
-| Numeric | 4+ dígitos ASCII consecutivos, ascendentes o descendentes, sin salto de 9 a 0 |
-| Alphabetic | 4+ letras ASCII consecutivas, ignorando mayúsculas |
-| RepeatedChar | 4+ caracteres iguales consecutivos |
-| KeyboardPatterns | 4+ caracteres de rutas de teclado predefinidas, en ambos sentidos |
-| Common | Coincidencia parcial con un pequeño diccionario integrado |
-| Dates | Posibles años 1900–2099 o fechas válidas YYYYMMDD/DDMMYYYY con o sin separadores - / . |
-| RepeatedPatt | Dos copias adyacentes de un bloque de 2–8 caracteres no todos iguales |
-| Leetspeak | Palabras del diccionario tras sustituciones predefinidas |
+| Detector | Regla | Intentos estimados |
+|---|---|---|
+| Numeric | 4+ dígitos ASCII consecutivos, ascendentes o descendentes, sin salto de 9 a 0 | Inicios posibles (4 si empieza en 0, 1 o 9; si no, 10) × longitud, ×2 si es descendente |
+| Alphabetic | 4+ letras ASCII consecutivas, ignorando mayúsculas | Inicios posibles (4 si empieza en a o z; si no, 26) × longitud, ×2 si es descendente, × variantes de mayúsculas |
+| RepeatedChar | 4+ caracteres iguales consecutivos | Coste del carácter × número de copias |
+| KeyboardPatterns | 4+ caracteres de rutas de teclado predefinidas, en ambos sentidos | (longitud − 1) × 94 teclas × 4,6 vecinas, × variantes de mayúsculas |
+| Common | Coincidencia parcial con un pequeño diccionario integrado | Posición en el diccionario × variantes de mayúsculas |
+| Dates | Posibles años 1900–2099 o fechas válidas YYYYMMDD/DDMMYYYY con o sin separadores - / . | Año: distancia a 2026 (mínimo 20). Fecha: año × 365, ×4 con separadores |
+| RepeatedPatt | Dos o más copias adyacentes de un bloque de 2–8 caracteres no todos iguales | Coste del bloque según el propio modelo × número de copias |
+| Leetspeak | Palabras del diccionario tras sustituciones predefinidas | Como Common, × variantes de las sustituciones |
 
 Estas reglas son heurísticas. Un año aparente puede formar parte de un número aleatorio y una palabra común puede aparecer en una frase larga. El informe muestra las categorías detectadas y cuántos caracteres cubren en total. Cada valor escalar Unicode cuenta una vez en la cobertura, aunque coincidan varios patrones en esa posición. El teclado, el diccionario y las sustituciones leetspeak son limitados.
 
+Las variantes de mayúsculas valen 1 si la palabra está en minúsculas y 2 si solo lleva mayúscula la primera o la última letra o si está entera en mayúsculas. En otras mezclas se suman todas las formas de colocar la categoría minoritaria. Las sustituciones leetspeak siguen la misma regla para cada carácter sustituido frente a la letra original.
+
 ## Score
 
-La base suma 3 puntos por carácter (hasta 60), 4 por cada categoría de caracteres presente (hasta 16) y 1 por cada 4 bits completos de entropía base (hasta 24). Se usa la entropía antes de descontar patrones.
+El motor estima cuántos intentos necesitaría un atacante que conoce los patrones anteriores. Cada coincidencia tiene un coste en intentos y cada carácter fuera de un patrón se adivina por fuerza bruta con el alfabeto inferido. De todas las formas de dividir la contraseña en patrones y caracteres sueltos, se elige la que requiere menos intentos, porque es la que probaría primero un atacante. El enfoque sigue a [zxcvbn](https://www.usenix.org/conference/usenixsecurity16/technical-sessions/presentation/wheeler), simplificado. Un patrón que no ocupa toda la contraseña cuesta al menos 50 intentos, para que trocearla en muchos patrones baratos no salga gratis.
 
-La base se multiplica por la proporción de caracteres que quedan fuera de los patrones detectados y se redondea hacia abajo. Una palabra del diccionario local afecta a todos los caracteres que ocupa, con el mismo peso por posición que los demás detectores. Una posición cubierta por varios patrones se descuenta una sola vez. Una entrada vacía puntúa 0.
-
-Se aplica un máximo de 19 puntos por debajo de 8 caracteres y de 59 entre 8 y 14. Los rangos 0–19, 20–39, 40–59, 60–79 y 80–100 corresponden a Very Weak, Weak, Fair, Strong y Very Strong.
+La puntuación es un punto por cada bit de la entropía ajustada, `log₂(intentos)`, redondeada hacia abajo y limitada a 100. Una entrada vacía puntúa 0. Se aplica un máximo de 19 puntos por debajo de 8 caracteres y de 59 entre 8 y 14. Los rangos 0–19, 20–39, 40–59, 60–79 y 80–100 corresponden a Very Weak, Weak, Fair, Strong y Very Strong.
 
 Ejemplos ficticios
 
-| Entrada de prueba | Caracteres cubiertos | Puntuación | Motivo |
+| Entrada de prueba | Bits ajustados | Puntuación | Motivo |
 |---|---:|---:|---|
-| `aBcD!zK9*Xf2!rU8^mQ5` | 4 / 20 | 80 | La secuencia alfabética ocupa cuatro posiciones. |
-| `aBcDeFgH*Xf2!rU8^mQ5` | 8 / 20 | 60 | Con la misma longitud y variedad, la secuencia ocupa ocho posiciones. |
-| `Password123!` | 8 / 12 | 23 | La palabra común ocupa dos tercios de la entrada. |
-| `Password1234567890!` | 18 / 19 | 5 | La secuencia numérica y la ruta de teclado se solapan y comparten posiciones. |
-| `luna cobre tilo musgo` | 0 / 21 | 88 | La longitud da una puntuación alta con letras minúsculas y espacios. |
+| `password` | 0.0 | 0 | Es la primera palabra del diccionario y ocupa toda la contraseña. |
+| `Password123!` | 31.9 | 31 | La palabra con mayúscula inicial cuesta el mínimo; `123!` se adivina por fuerza bruta. |
+| `Password1234567890!` | 24.1 | 24 | La palabra y la fila de números del teclado se adivinan como patrones; solo `!` queda fuera. |
+| `aBcD!zK9*Xf2!rU8^mQ5` | 112.2 | 100 | La secuencia alfabética abarata cuatro posiciones y el resto es aleatorio. |
+| `aBcDeFgH*Xf2!rU8^mQ5` | 91.0 | 91 | Con la misma longitud, la secuencia ocupa ocho posiciones. |
+| `zK9*Xf2!` | 52.4 | 52 | Sin patrones, la entropía ajustada coincide con la estimada. |
 
-La puntuación es una estimación relativa según las reglas y el diccionario del proyecto. El modelo desconoce el contexto de la contraseña y abarca un conjunto limitado de patrones. El resultado de la comprobación de filtraciones se muestra por separado. Se recomienda usar contraseñas únicas generadas aleatoriamente y MFA.
+La puntuación es una estimación relativa según las reglas y el diccionario del proyecto. El modelo desconoce el contexto de la contraseña y abarca un conjunto limitado de patrones: una palabra que no está en el diccionario se cuenta como caracteres aleatorios. El resultado de la comprobación de filtraciones se muestra por separado. Se recomienda usar contraseñas únicas generadas aleatoriamente y MFA.
 
 ## Estimación de entropía
 
 La CLI y la ventana muestran esta estimación local junto a la puntuación de 0 a 100. El tamaño del alfabeto `A` suma 26 por cada grupo ASCII de minúsculas o mayúsculas presente, 10 si hay dígitos, 32 si hay signos de puntuación ASCII y 1 si hay espacios ASCII. Cada valor escalar distinto fuera de estos grupos añade una opción al alfabeto. Por ejemplo, dos apariciones de `é` añaden una sola opción, al igual que dos apariciones del mismo emoji.
 
-- **Entropía estimada**. Longitud en valores escalares Unicode multiplicada por `log₂(A)`.
-- **Penalización por patrones**. Número de posiciones cubiertas multiplicado por `log₂(A)`. Los patrones solapados solo cuentan una vez por posición.
-- **Entropía ajustada**. Base menos penalización, después de redondear ambas a un decimal. Una entrada vacía muestra `0.0` en los tres valores.
+- **Entropía estimada**. Longitud en valores escalares Unicode multiplicada por `log₂(A)`. Supone que todos los caracteres se eligen al azar.
+- **Entropía ajustada**. `log₂` del número mínimo de intentos según el modelo de la sección anterior. Nunca supera la estimada, porque adivinar todos los caracteres por fuerza bruta es una de las divisiones posibles.
+- **Penalización por patrones**. Diferencia entre ambas, después de redondearlas a un decimal. Una entrada vacía muestra `0.0` en los tres valores.
 
-Por ejemplo, la entrada ficticia `Password123!` muestra **78.7 bits** de base, **52.4 bits** de penalización y **26.3 bits** ajustados. El modelo base supone que los caracteres se eligen de forma independiente y uniforme del alfabeto inferido. El descuento por patrones es heurístico. La entropía real depende de cómo se eligió la contraseña, y el resultado del informe no predice un tiempo de descifrado. [NIST SP 800-63B-4, apéndice sobre fortaleza de contraseñas](https://pages.nist.gov/800-63-4/sp800-63b/passwords/)
+Por ejemplo, la entrada ficticia `Password123!` muestra **78.7 bits** estimados, **46.8 bits** de penalización y **31.9 bits** ajustados. Los costes de cada patrón son aproximaciones. La entropía real depende de cómo se eligió la contraseña, y el resultado del informe no predice un tiempo de descifrado. [NIST SP 800-63B-4, apéndice sobre fortaleza de contraseñas](https://pages.nist.gov/800-63-4/sp800-63b/passwords/)
 
 ## Reutilizar el motor
 
