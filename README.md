@@ -15,9 +15,21 @@ cargo clippy --all-targets
 
 Para generar un binario optimizado: `cargo build --release`.
 
+### Interfaz gráfica (Linux)
+
+Requiere un entorno de escritorio con X11 o Wayland y soporte OpenGL.
+
+```bash
+cargo run --features gui --bin gui
+```
+
+La ventana oculta la contraseña al abrirse; el botón «Mostrar» la muestra u oculta. Se analiza con el botón «Analizar» o con Enter, y el flujo se puede completar con teclado. Cualquier cambio en el campo borra el resultado anterior. Usa el mismo análisis que la CLI.
+
 ## Arquitectura
 
+- `lib.rs`: módulos compartidos por la CLI y la interfaz gráfica.
 - `main.rs`: entrada oculta, gestión de errores y presentación del resultado.
+- `bin/gui.rs`: ventana de escritorio (feature `gui`, con `eframe`).
 - `password_check.rs`: `evaluate(&str)` devuelve el análisis completo como datos.
 - `length.rs`: longitud por valores escalares Unicode; 0–7, 8–14, 15–19, 20+.
 - `complexity.rs`: cuatro categorías, puntuación de 0 a 4; letras y números Unicode, puntuación ASCII.

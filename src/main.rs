@@ -1,17 +1,8 @@
+use password_strength_checker::password_check::evaluate;
+use password_strength_checker::report::report;
 use rpassword::read_password;
 use std::io::{self, Write};
 use std::process::ExitCode;
-
-mod complexity;
-mod length;
-mod password_check;
-mod patterns;
-mod patterns_helper;
-mod report;
-mod scoring;
-
-use password_check::evaluate;
-use report::report;
 
 fn main() -> ExitCode {
     println!("========== PASSWORD STRENGTH CHECKER ==========");

@@ -3,5 +3,14 @@ name = "password-strength-checker"
 version = "0.1.0"
 edition = "2021"
 
+[features]
+gui = ["dep:eframe"]
+
 [dependencies]
 rpassword = "7"
+eframe = { version = "0.29", optional = true }
+
+[[bin]]
+name = "gui"
+path = "src/bin/gui.rs"
+required-features = ["gui"]
