@@ -61,6 +61,31 @@ Puedes dejar cualquier campo vacío. La herramienta compara los valores localmen
 - Para fechas de nacimiento, introduce una fecha válida `YYYY-MM-DD` o `DD-MM-YYYY` con `-`, `/` o `.`, o `YYYYMMDD` sin separadores. Se busca la fecha completa en ambos órdenes y con los mismos formatos de separación. Un año aislado no cuenta.
 - Los datos introducidos se mantienen en memoria y no se guardan ni se transmiten. Si usas también `--check-breaches`, solo se consulta el prefijo del hash de la contraseña como en la comprobación habitual.
 
+## Política de seguridad
+
+Guarda los requisitos en un archivo TOML. Este ejemplo exige una longitud mínima de 15 caracteres, al menos un carácter de cada categoría y una comprobación de información personal.
+
+```toml
+[password_policy]
+min_length = 15
+min_uppercase = 1
+min_lowercase = 1
+min_numbers = 1
+min_symbols = 1
+allow_common_passwords = false
+allow_personal_information = false
+```
+
+En la ventana, abre **Security policy (optional)**, indica la ruta del archivo y selecciona **Load policy**. En la terminal puedes combinar la política con la comprobación opcional de información personal:
+
+```bash
+cargo run -p password-strength-checker -- --policy policy.toml --personal-info
+```
+
+La tabla `[password_policy]` es obligatoria. Los mínimos omitidos valen 0 y aceptan enteros entre 0 y 65535. Los permisos omitidos valen `true`. La longitud cuenta valores escalares Unicode. Las letras mayúsculas y minúsculas y los caracteres numéricos se cuentan según Unicode. Los símbolos se cuentan como signos de puntuación ASCII. La regla de contraseñas comunes usa el diccionario local, incluidas las coincidencias leetspeak.
+
+El informe muestra `PASSED`, `FAILED` o `INCOMPLETE` junto a la puntuación habitual. Si la comprobación personal es obligatoria pero se omitió, el informe indica el requisito pendiente. Cuando también hay un incumplimiento confirmado, el estado es `FAILED` y se muestran ambos hallazgos.
+
 ## Arquitectura
 
 - `lib.rs`: expone el evaluador local que comparten la CLI y la ventana.
