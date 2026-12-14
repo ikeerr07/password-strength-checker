@@ -47,6 +47,20 @@ Por defecto, `generate` produce 24 caracteres del conjunto de letras ASCII, díg
 
 El comando escribe la contraseña seguida de un salto de línea en la salida estándar. Los errores van a la salida de error. La generación funciona sin conexión y no guarda la contraseña.
 
+## Información personal opcional
+
+En la ventana, abre **Personal information (optional)**, rellena los campos que quieras comprobar y pulsa **Analyze**. En la terminal, usa:
+
+```bash
+cargo run -p password-strength-checker -- --personal-info
+```
+
+Puedes dejar cualquier campo vacío. La herramienta compara los valores localmente y el resultado solo muestra categorías. Distingue entre una comprobación omitida, una comprobación sin coincidencias y una detección.
+
+- Nombres, apellidos, usuarios y correos se comparan ignorando mayúsculas y separadores. Se reconocen las sustituciones leetspeak del detector de patrones. Para evitar coincidencias triviales se requieren al menos cuatro letras o números por término. El correo se busca completo y también por su parte anterior a `@` si alcanza ese mínimo. El dominio por sí solo no cuenta.
+- Para fechas de nacimiento, introduce una fecha válida `YYYY-MM-DD` o `DD-MM-YYYY` con `-`, `/` o `.`, o `YYYYMMDD` sin separadores. Se busca la fecha completa en ambos órdenes y con los mismos formatos de separación. Un año aislado no cuenta.
+- Los datos introducidos se mantienen en memoria y no se guardan ni se transmiten. Si usas también `--check-breaches`, solo se consulta el prefijo del hash de la contraseña como en la comprobación habitual.
+
 ## Arquitectura
 
 - `lib.rs`: expone el evaluador local que comparten la CLI y la ventana.

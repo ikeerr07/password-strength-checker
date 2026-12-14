@@ -2,6 +2,7 @@ use crate::complexity::{complexity, ComplexityResult};
 use crate::entropy::{estimate, EntropyAnalysis};
 use crate::length::{length, LengthResult};
 use crate::patterns::{patterns, PatternResult};
+use crate::personal_info::{detect, PersonalInfo, PersonalInfoResult};
 use crate::scoring::{scoring, SecurityResult};
 
 pub struct PasswordAnalysis {
@@ -10,9 +11,18 @@ pub struct PasswordAnalysis {
     pub patterns: PatternResult,
     pub entropy: EntropyAnalysis,
     pub security: SecurityResult,
+    pub personal_info: PersonalInfoResult,
 }
 
 pub fn evaluate(password: &str) -> PasswordAnalysis {
+    evaluate_with_result(password, PersonalInfoResult::Skipped)
+}
+
+pub fn evaluate_with_personal_info(password: &str, info: &PersonalInfo) -> PasswordAnalysis {
+    evaluate_with_result(password, detect(password, info))
+}
+
+fn evaluate_with_result(password: &str, personal_info: PersonalInfoResult) -> PasswordAnalysis {
     let length = length(password);
     let complexity = complexity(password);
     let patterns = patterns(password);
@@ -24,6 +34,7 @@ pub fn evaluate(password: &str) -> PasswordAnalysis {
         patterns,
         entropy,
         security,
+        personal_info,
     }
 }
 

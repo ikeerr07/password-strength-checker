@@ -1,5 +1,7 @@
 use eframe::egui;
-use password_strength_checker::{evaluate, PasswordAnalysis, SecurityStatus};
+use password_strength_checker::{
+    evaluate_with_personal_info, PasswordAnalysis, PersonalInfo, SecurityStatus,
+};
 
 const WINDOW_TITLE: &str = "Password Strength Checker";
 
@@ -27,6 +29,7 @@ struct PasswordApp {
     password: String,
     show_password: bool,
     analysis: Option<PasswordAnalysis>,
+    personal_info: PersonalInfo,
     initial_focus_set: bool,
 }
 
@@ -45,6 +48,7 @@ impl PasswordApp {
                     ui.heading(WINDOW_TITLE);
                     ui.add_space(20.0);
                     self.show_password_input(ui);
+                    self.show_personal_info_inputs(ui);
                     ui.add_space(16.0);
                     ui.separator();
                     ui.add_space(12.0);
@@ -96,7 +100,31 @@ impl PasswordApp {
             }
             let analyze = ui.add_enabled(!self.password.is_empty(), egui::Button::new("Analyze"));
             if !self.password.is_empty() && (analyze.clicked() || enter) {
-                self.analysis = Some(evaluate(&self.password));
+                self.analysis = Some(evaluate_with_personal_info(
+                    &self.password,
+                    &self.personal_info,
+                ));
+            }
+        });
+    }
+    fn show_personal_info_inputs(&mut self, ui: &mut egui::Ui) {
+        ui.collapsing("Personal information (optional)", |ui| {
+            for (name, value) in [
+                ("Name and surnames", &mut self.personal_info.name),
+                (
+                    "Birth date (YYYY-MM-DD or DD-MM-YYYY)",
+                    &mut self.personal_info.birth_date,
+                ),
+                ("Username", &mut self.personal_info.username),
+                ("Email address", &mut self.personal_info.email),
+            ] {
+                let label = ui.label(name);
+                let field = ui
+                    .add(egui::TextEdit::singleline(value).password(true))
+                    .labelled_by(label.id);
+                if field.changed() {
+                    self.analysis = None;
+                }
             }
         });
     }
@@ -137,6 +165,10 @@ fn show_analysis(ui: &mut egui::Ui, analysis: &PasswordAnalysis) {
     }
 
     ui.add_space(12.0);
+    ui.label(egui::RichText::new("Personal information").strong());
+    ui.label(analysis.personal_info.to_string());
+
+    ui.add_space(12.0);
     ui.label(egui::RichText::new("Recommendations").strong());
     for recommendation in &analysis.security.recommendations {
         ui.label(format!("• {recommendation}"));
@@ -147,6 +179,7 @@ fn show_analysis(ui: &mut egui::Ui, analysis: &PasswordAnalysis) {
 mod tests {
     use super::*;
     use egui::{Event, Key, Modifiers};
+    use password_strength_checker::evaluate;
 
     fn frame(app: &mut PasswordApp, context: &egui::Context, events: Vec<Event>) -> Vec<String> {
         let input = egui::RawInput {

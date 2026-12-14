@@ -8,6 +8,7 @@ pub fn report(analysis: &PasswordAnalysis) {
         patterns,
         entropy,
         security,
+        personal_info,
     } = analysis;
     println!("\n========== LENGTH ANALYSIS ==========\n");
     println!("Password length: {} characters", length.count);
@@ -47,6 +48,9 @@ pub fn report(analysis: &PasswordAnalysis) {
     println!("\n========== ENTROPY ANALYSIS ==========\n");
     println!("{entropy}");
     println!("Model estimate. Actual entropy depends on how the password was chosen.");
+
+    println!("\n========== PERSONAL INFORMATION ==========\n");
+    println!("{personal_info}");
 
     println!("\n========== SECURITY SCORE ==========\n");
     let filled = security.score.min(100) / 5;
