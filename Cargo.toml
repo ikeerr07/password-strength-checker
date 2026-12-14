@@ -4,6 +4,10 @@ version = "0.1.0"
 edition = "2021"
 rust-version = "1.85"
 
+[workspace]
+members = ["desktop"]
+resolver = "3"
+
 [dependencies]
 rpassword = "7"
 sha1 = { version = "0.11", default-features = false }
