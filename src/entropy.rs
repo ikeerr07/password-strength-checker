@@ -9,16 +9,24 @@ pub struct EntropyAnalysis {
     pub adjusted_bits: f64,
 }
 
-pub(crate) fn estimate(password: &str, length: usize, covered_chars: usize) -> EntropyAnalysis {
-    let bits_per_character = (alphabet_size(password, length).max(1) as f64).log2();
-    // Round the base and penalty before subtracting so the displayed values add up.
+/// Bits per character when every scalar is drawn uniformly from the alphabet
+/// inferred from the password.
+pub(crate) fn bits_per_character(password: &str, length: usize) -> f64 {
+    (alphabet_size(password, length).max(1) as f64).log2()
+}
+
+/// `guess_bits` is the cost of the cheapest split of the password into
+/// detected patterns and brute-forced characters. It never exceeds the
+/// alphabet-based estimate, because brute-forcing every character is one of
+/// the splits considered.
+pub(crate) fn estimate(length: usize, bits_per_character: f64, guess_bits: f64) -> EntropyAnalysis {
     let estimated_tenths = (length as f64 * bits_per_character * 10.0).round();
-    let penalty_tenths = (covered_chars as f64 * bits_per_character * 10.0).round();
+    let adjusted_tenths = (guess_bits * 10.0).round().clamp(0.0, estimated_tenths);
 
     EntropyAnalysis {
         estimated_bits: estimated_tenths / 10.0,
-        pattern_penalty_bits: penalty_tenths / 10.0,
-        adjusted_bits: (estimated_tenths - penalty_tenths) / 10.0,
+        pattern_penalty_bits: (estimated_tenths - adjusted_tenths) / 10.0,
+        adjusted_bits: adjusted_tenths / 10.0,
     }
 }
 

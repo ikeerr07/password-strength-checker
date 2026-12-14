@@ -1,9 +1,8 @@
-use std::ops::Range;
-
+use crate::guesses::{minimum_bits, Match};
 use crate::patterns_helper::{
     detect_alphabetic_sequences, detect_common_words, detect_dates, detect_keyboard_patterns,
     detect_leetspeak, detect_numeric_sequences, detect_repeated_chars, detect_repeated_patterns,
-    PatternInput,
+    Detector, PatternInput,
 };
 
 #[derive(Debug, PartialEq, Eq, Clone, Copy)]
@@ -24,7 +23,7 @@ pub struct PatternRule {
     pub kind: PatternType,
     pub label: &'static str,
     pub recommendation: &'static str,
-    detect: fn(&PatternInput, &mut dyn FnMut(Range<usize>)),
+    detect: Detector,
 }
 
 impl PatternType {
@@ -86,24 +85,34 @@ pub struct PatternResult {
     pub covered_chars: usize,
 }
 
+#[cfg(test)]
 pub fn patterns(password: &str) -> PatternResult {
+    analyze(password, 0.0).0
+}
+
+/// Detects patterns and returns, with them, the fewest bits needed to guess
+/// the password when an unmatched character costs `bits_per_char`.
+pub(crate) fn analyze(password: &str, bits_per_char: f64) -> (PatternResult, f64) {
     let input = PatternInput::new(password);
     let mut covered = vec![false; input.chars.len()];
+    let mut matches: Vec<Match> = Vec::new();
     let mut patterns_detected = Vec::new();
     for rule in PatternType::RULES {
-        let mut found = false;
-        (rule.detect)(&input, &mut |span| {
-            covered[span].fill(true);
-            found = true;
+        let before = matches.len();
+        (rule.detect)(&input, &mut |found| {
+            covered[found.range.clone()].fill(true);
+            matches.push(found);
         });
-        if found {
+        if matches.len() > before {
             patterns_detected.push(rule);
         }
     }
-    PatternResult {
+    let bits = minimum_bits(&matches, input.chars.len(), bits_per_char);
+    let result = PatternResult {
         patterns_detected,
         covered_chars: covered.into_iter().filter(|&value| value).count(),
-    }
+    };
+    (result, bits)
 }
 
 #[cfg(test)]

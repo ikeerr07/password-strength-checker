@@ -11,8 +11,9 @@ El workspace usa Rust 1.85 como versión mínima y conserva `Cargo.lock`. Desde 
 | Ruta | Responsabilidad |
 |---|---|
 | [`src/lib.rs`](src/lib.rs) y [`src/password_check.rs`](src/password_check.rs) | API compartida. `evaluate(&str)` y `evaluate_with_personal_info` devuelven un `PasswordAnalysis` con resultados derivados. |
-| [`src/patterns.rs`](src/patterns.rs) y [`src/patterns_helper.rs`](src/patterns_helper.rs) | Detectores, recomendaciones y cobertura conjunta. Una posición cubierta por varios patrones se cuenta una sola vez. |
-| [`src/length.rs`](src/length.rs), [`src/complexity.rs`](src/complexity.rs), [`src/entropy.rs`](src/entropy.rs) y [`src/scoring.rs`](src/scoring.rs) | Métricas locales y puntuación de 0 a 100. La puntuación usa la entropía base y aplica la cobertura una sola vez. La entropía ajustada se muestra como métrica propia. |
+| [`src/patterns.rs`](src/patterns.rs) y [`src/patterns_helper.rs`](src/patterns_helper.rs) | Detectores con el coste en intentos de cada coincidencia, recomendaciones y cobertura conjunta. Una posición cubierta por varios patrones se cuenta una sola vez. |
+| [`src/length.rs`](src/length.rs), [`src/complexity.rs`](src/complexity.rs), [`src/entropy.rs`](src/entropy.rs) y [`src/scoring.rs`](src/scoring.rs) | Métricas locales y puntuación de 0 a 100: un punto por bit de entropía ajustada, con topes por longitud. |
+| [`src/guesses.rs`](src/guesses.rs) | Modelo de intentos al estilo zxcvbn. Cada detector informa del coste de sus coincidencias y se elige la descomposición más barata. La cobertura de caracteres se informa aparte y ya no interviene en la puntuación. |
 | [`src/personal_info.rs`](src/personal_info.rs) y [`src/policies.rs`](src/policies.rs) | Comprobación local de datos personales aportados voluntariamente y evaluación de políticas TOML. La política tiene un resultado independiente de la puntuación. |
 | [`src/main.rs`](src/main.rs), [`src/audit.rs`](src/audit.rs) y [`src/report.rs`](src/report.rs) | CLI interactiva, modo no interactivo para CI/CD y presentación en terminal. |
 | [`src/breaches.rs`](src/breaches.rs) y [`src/generator.rs`](src/generator.rs) | Consulta de filtraciones por prefijo y generación con aleatoriedad del sistema operativo. Ambos se reutilizan desde la ventana. |
