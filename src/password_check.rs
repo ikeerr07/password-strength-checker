@@ -1,4 +1,5 @@
 use crate::complexity::{complexity, ComplexityResult};
+use crate::entropy::{estimate, EntropyAnalysis};
 use crate::length::{length, LengthResult};
 use crate::patterns::{patterns, PatternResult};
 use crate::personal_info::{detect, PersonalInfo, PersonalInfoResult};
@@ -8,6 +9,7 @@ pub struct PasswordAnalysis {
     pub length: LengthResult,
     pub complexity: ComplexityResult,
     pub patterns: PatternResult,
+    pub entropy: EntropyAnalysis,
     pub security: SecurityResult,
     pub personal_info: PersonalInfoResult,
 }
@@ -24,11 +26,13 @@ fn evaluate_with_result(password: &str, personal_info: PersonalInfoResult) -> Pa
     let length = length(password);
     let complexity = complexity(password);
     let patterns = patterns(password);
+    let entropy = estimate(password, length.count, patterns.covered_chars);
     let security = scoring(&length, &complexity, &patterns);
     PasswordAnalysis {
         length,
         complexity,
         patterns,
+        entropy,
         security,
         personal_info,
     }
@@ -46,6 +50,14 @@ mod tests {
         assert_eq!(analysis.patterns.covered_chars, 0);
         assert_eq!(analysis.security.score, 0);
         assert_eq!(analysis.security.status, SecurityStatus::VeryWeak);
+        assert_eq!(
+            analysis.entropy,
+            EntropyAnalysis {
+                estimated_bits: 0.0,
+                pattern_penalty_bits: 0.0,
+                adjusted_bits: 0.0,
+            }
+        );
     }
     #[test]
     fn scores_at_length_boundaries() {
@@ -66,6 +78,14 @@ mod tests {
         assert_eq!(analysis.patterns.covered_chars, 18);
         assert_eq!(analysis.security.score, 5);
         assert_eq!(analysis.security.status, SecurityStatus::VeryWeak);
+        assert_eq!(
+            analysis.entropy,
+            EntropyAnalysis {
+                estimated_bits: 124.5,
+                pattern_penalty_bits: 118.0,
+                adjusted_bits: 6.5,
+            }
+        );
         assert_eq!(
             &analysis.security.recommendations[..3],
             [
@@ -95,6 +115,12 @@ mod tests {
         assert_eq!(longer_sequence.patterns.covered_chars, 8);
         assert_eq!(shorter_sequence.security.score, 80);
         assert_eq!(longer_sequence.security.score, 60);
+        assert_eq!(shorter_sequence.entropy.estimated_bits, 131.1);
+        assert_eq!(longer_sequence.entropy.estimated_bits, 131.1);
+        assert_eq!(shorter_sequence.entropy.pattern_penalty_bits, 26.2);
+        assert_eq!(longer_sequence.entropy.pattern_penalty_bits, 52.4);
+        assert_eq!(shorter_sequence.entropy.adjusted_bits, 104.9);
+        assert_eq!(longer_sequence.entropy.adjusted_bits, 78.7);
     }
 
     #[test]
@@ -121,6 +147,47 @@ mod tests {
         assert_eq!(analysis.patterns.covered_chars, 14);
         assert_eq!(analysis.security.score, 9);
         assert_eq!(analysis.security.status, SecurityStatus::VeryWeak);
+    }
+
+    #[test]
+    fn entropy_uses_the_alphabet_of_a_single_ascii_category() {
+        let analysis = evaluate("mrvx");
+        assert_eq!(
+            analysis.entropy,
+            EntropyAnalysis {
+                estimated_bits: 18.8,
+                pattern_penalty_bits: 0.0,
+                adjusted_bits: 18.8,
+            }
+        );
+    }
+
+    #[test]
+    fn entropy_includes_space_and_distinct_non_ascii_scalars() {
+        let analysis = evaluate("a éé🪁");
+        assert_eq!(analysis.length.count, 5);
+        assert_eq!(
+            analysis.entropy,
+            EntropyAnalysis {
+                estimated_bits: 24.3,
+                pattern_penalty_bits: 0.0,
+                adjusted_bits: 24.3,
+            }
+        );
+    }
+
+    #[test]
+    fn entropy_penalty_equals_the_base_for_full_coverage() {
+        let analysis = evaluate("1234");
+        assert_eq!(analysis.patterns.covered_chars, analysis.length.count);
+        assert_eq!(
+            analysis.entropy,
+            EntropyAnalysis {
+                estimated_bits: 13.3,
+                pattern_penalty_bits: 13.3,
+                adjusted_bits: 0.0,
+            }
+        );
     }
 
     #[test]

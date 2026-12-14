@@ -6,6 +6,7 @@ pub fn report(analysis: &PasswordAnalysis) {
         length,
         complexity,
         patterns,
+        entropy,
         security,
         personal_info,
     } = analysis;
@@ -43,6 +44,10 @@ pub fn report(analysis: &PasswordAnalysis) {
         "Characters covered by predictable patterns: {} / {}",
         patterns.covered_chars, length.count
     );
+
+    println!("\n========== ENTROPY ANALYSIS ==========\n");
+    println!("{entropy}");
+    println!("Model estimate. Actual entropy depends on how the password was chosen.");
 
     println!("\n========== PERSONAL INFORMATION ==========\n");
     println!("{personal_info}");

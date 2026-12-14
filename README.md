@@ -70,6 +70,7 @@ Puedes dejar cualquier campo vacío. La herramienta compara los valores localmen
 - `password_check.rs`: `evaluate(&str)` devuelve el análisis completo como datos.
 - `length.rs`: longitud por valores escalares Unicode; 0–7, 8–14, 15–19, 20+.
 - `complexity.rs`: cuatro categorías, puntuación de 0 a 4; letras y números Unicode, puntuación ASCII.
+- `entropy.rs`: estimación en bits a partir del alfabeto inferido y la cobertura de patrones.
 - `patterns.rs`: catálogo de detectores con sus etiquetas y recomendaciones, y cálculo de la cobertura conjunta.
 - `patterns_helper.rs`: ocho detectores, sus pruebas y las representaciones compartidas de la contraseña.
 - `scoring.rs`: puntuación heurística y recomendaciones.
@@ -106,6 +107,16 @@ Ejemplos ficticios
 
 La puntuación es una estimación relativa según las reglas y el diccionario del proyecto. El modelo desconoce el contexto de la contraseña y abarca un conjunto limitado de patrones. El resultado de la comprobación de filtraciones se muestra por separado. Se recomienda usar contraseñas únicas generadas aleatoriamente y MFA.
 
+## Estimación de entropía
+
+La CLI y la ventana muestran esta estimación local junto a la puntuación de 0 a 100. El tamaño del alfabeto `A` suma 26 por cada grupo ASCII de minúsculas o mayúsculas presente, 10 si hay dígitos, 32 si hay signos de puntuación ASCII y 1 si hay espacios ASCII. Cada valor escalar distinto fuera de estos grupos añade una opción al alfabeto. Por ejemplo, dos apariciones de `é` añaden una sola opción, al igual que dos apariciones del mismo emoji.
+
+- **Entropía estimada**. Longitud en valores escalares Unicode multiplicada por `log₂(A)`.
+- **Penalización por patrones**. Número de posiciones cubiertas multiplicado por `log₂(A)`. Los patrones solapados solo cuentan una vez por posición.
+- **Entropía ajustada**. Base menos penalización, después de redondear ambas a un decimal. Una entrada vacía muestra `0.0` en los tres valores.
+
+Por ejemplo, la entrada ficticia `Password123!` muestra **78.7 bits** de base, **52.4 bits** de penalización y **26.3 bits** ajustados. El modelo base supone que los caracteres se eligen de forma independiente y uniforme del alfabeto inferido. El descuento por patrones es heurístico. La entropía real depende de cómo se eligió la contraseña, y el resultado del informe no predice un tiempo de descifrado. [NIST SP 800-63B-4, apéndice sobre fortaleza de contraseñas](https://pages.nist.gov/800-63-4/sp800-63b/passwords/)
+
 ## Pruebas
 
-Los tests unitarios comprueban los límites de longitud, las categorías de complejidad, los ocho detectores y las puntuaciones de la evaluación completa. La comprobación de filtraciones se prueba con respuestas simuladas y contraseñas ficticias, sin acceso a la red. `Cargo.lock` fija las versiones de las dependencias.
+Los tests unitarios comprueban los límites de longitud, las categorías de complejidad, los ocho detectores, las puntuaciones y la estimación en bits. La comprobación de filtraciones se prueba con respuestas simuladas y contraseñas ficticias, sin acceso a la red. `Cargo.lock` fija las versiones de las dependencias.
