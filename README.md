@@ -164,7 +164,7 @@ Si usas el SDK, `evaluate(&str)` toma prestada la entrada. Protege y limpia los 
 - `entropy.rs`: estimación en bits a partir del alfabeto inferido y entropía ajustada según el modelo de intentos.
 - `guesses.rs`: modelo de intentos; coste de cada patrón y elección de la descomposición más barata.
 - `patterns.rs`: catálogo de detectores con sus etiquetas y recomendaciones; informa de los patrones que usa la descomposición más barata y de su cobertura.
-- `patterns_helper.rs`: diez detectores con el coste en intentos de cada coincidencia, sus pruebas y las representaciones compartidas de la contraseña.
+- `patterns_helper.rs`: diez detectores con el coste en intentos de cada coincidencia, sus pruebas y las representaciones compartidas de la contraseña (minúsculas, leetspeak, al revés y sin tildes).
 - `scoring.rs`: puntuación a partir de la entropía ajustada y recomendaciones.
 - `report.rs`: informe de terminal sin contraseña ni fragmentos de esta.
 - `export.rs` y `reporting/`: datos permitidos del informe y exportadores.
@@ -178,12 +178,12 @@ Si usas el SDK, `evaluate(&str)` toma prestada la entrada. Protege y limpia los 
 | Alphabetic | 4+ letras ASCII consecutivas, ignorando mayúsculas | Inicios posibles (4 si empieza en a o z; si no, 26) × longitud, ×2 si es descendente, × variantes de mayúsculas |
 | RepeatedChar | 4+ caracteres iguales consecutivos | Coste del carácter × número de copias |
 | KeyboardPatterns | 4+ caracteres de rutas de teclado predefinidas, en ambos sentidos | (longitud − 1) × 94 teclas × 4,6 vecinas, × variantes de mayúsculas |
-| Common | Contraseñas filtradas y por defecto (zxcvbn y una lista integrada con términos en español) | Posición en la lista × variantes de mayúsculas |
-| Dates | Posibles años 1900–2099 o fechas válidas YYYYMMDD/DDMMYYYY con o sin separadores - / . | Año: distancia a 2026 (mínimo 20). Fecha: año × 365, ×4 con separadores |
-| RepeatedPatt | Dos o más copias adyacentes de un bloque de 2–8 caracteres no todos iguales | Coste del bloque según el propio modelo × número de copias |
+| Common | Contraseñas filtradas y por defecto (zxcvbn y una lista integrada con términos en español), tal cual o escritas al revés | Posición en la lista × variantes de mayúsculas, ×2 al revés |
+| Dates | Años 1900–2099; fechas válidas YYYYMMDD, DDMMYYYY, DDMMYY y YYMMDD; YYYY-MM-DD, DD-MM-YYYY y DD-MM-YY con separadores - / .; dos dígitos sueltos (1950–2029) justo después de una letra y al final o antes de un símbolo, como en `nombre85!` | Año: distancia a 2026 (mínimo 20). Fecha: año × 365, ×4 con separadores. Los años de dos dígitos 00–49 se leen como 20xx y 50–99 como 19xx |
+| RepeatedPatt | Dos o más copias adyacentes de un bloque de 2–8 caracteres no todos iguales, o un bloque de 4+ caracteres que copia una parte anterior de la contraseña | Adyacentes: coste del bloque según el propio modelo × número de copias. Copia anterior: una opción por posición previa |
 | Leetspeak | Contraseñas filtradas tras sustituciones predefinidas | Como Common, × variantes de las sustituciones |
-| DictionaryWords | Palabras frecuentes en inglés, con o sin sustituciones | Posición en la lista × variantes de mayúsculas y de sustituciones |
-| Names | Nombres y apellidos de España (INE) y EE. UU. (censo), con o sin sustituciones | Como DictionaryWords |
+| DictionaryWords | Palabras frecuentes en inglés: tal cual, con sustituciones, al revés o con tildes y diéresis en las vocales | Posición en la lista × variantes de mayúsculas y de sustituciones; ×2 al revés o con tildes |
+| Names | Nombres y apellidos de España (INE) y EE. UU. (censo), con las mismas variantes | Como DictionaryWords |
 
 Estas reglas son heurísticas. Un año aparente puede formar parte de un número aleatorio y una palabra común puede aparecer en una frase larga. Las palabras tienen al menos 4 caracteres y se comparan en minúsculas; los diccionarios incluyen una variante sin tildes ni eñes. El informe muestra solo las categorías que usa la descomposición más barata, es decir, las que bajan la estimación, y cuántos caracteres cubren en total. Una coincidencia que no abarata la estimación no se muestra. Cada valor escalar Unicode cuenta una vez en la cobertura. El teclado, los diccionarios y las sustituciones leetspeak son limitados. Las fuentes y licencias de los diccionarios están en [`data/SOURCES.md`](data/SOURCES.md).
 

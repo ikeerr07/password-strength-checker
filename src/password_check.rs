@@ -221,6 +221,13 @@ mod tests {
             "MariaCarmen1975",
             "B4rc3l0n4!",
             "Barcelona2024!Barcelona",
+            "drowssap",
+            "José1985",
+            "MaríaCarmen!",
+            "Unai90",
+            "Lucia85!",
+            "Laura150385",
+            "pepe25/12/90",
         ] {
             let status = evaluate(password).security.status;
             assert!(
