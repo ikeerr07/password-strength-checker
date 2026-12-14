@@ -1,3 +1,4 @@
+use generator::{generate, GenerateOptions, LENGTH_RANGE};
 use rpassword::read_password;
 use std::ffi::OsString;
 use std::io::{self, Write};
@@ -15,7 +16,6 @@ mod report;
 mod scoring;
 
 use breaches::check_breaches;
-use generator::{generate, GenerateOptions, LENGTH_RANGE};
 use password_check::evaluate;
 use report::{report, report_breaches};
 
