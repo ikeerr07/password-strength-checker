@@ -7,6 +7,7 @@ pub fn report(analysis: &PasswordAnalysis) {
         complexity,
         patterns,
         security,
+        personal_info,
     } = analysis;
     println!("\n========== LENGTH ANALYSIS ==========\n");
     println!("Password length: {} characters", length.count);
@@ -42,6 +43,9 @@ pub fn report(analysis: &PasswordAnalysis) {
         "Characters covered by predictable patterns: {} / {}",
         patterns.covered_chars, length.count
     );
+
+    println!("\n========== PERSONAL INFORMATION ==========\n");
+    println!("{personal_info}");
 
     println!("\n========== SECURITY SCORE ==========\n");
     let filled = security.score.min(100) / 5;

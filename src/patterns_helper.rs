@@ -236,7 +236,7 @@ fn is_separator(c: char) -> bool {
     matches!(c, '-' | '/' | '.')
 }
 
-fn valid_date(year: Option<u32>, month: Option<u32>, day: Option<u32>) -> bool {
+pub(crate) fn valid_date(year: Option<u32>, month: Option<u32>, day: Option<u32>) -> bool {
     let (Some(year), Some(month), Some(day)) = (year, month, day) else {
         return false;
     };
@@ -271,25 +271,25 @@ pub fn detect_repeated_patterns(input: &PatternInput, record: &mut dyn FnMut(Ran
 
 // Detect common words obscured by predictable substitutions.
 pub fn detect_leetspeak(input: &PatternInput, record: &mut dyn FnMut(Range<usize>)) {
-    let normalized: String = input
-        .lowercase
-        .chars()
-        .map(|c| match c {
-            '0' => 'o',
-            '1' | '!' | '|' => 'i',
-            '2' => 'z',
-            '3' => 'e',
-            '4' | '@' => 'a',
-            '5' | '$' => 's',
-            '6' => 'g',
-            '7' | '+' => 't',
-            '8' => 'b',
-            '9' => 'g',
-            _ => c,
-        })
-        .collect();
+    let normalized: String = input.lowercase.chars().map(leet_character).collect();
     for word in COMMON_WORDS {
         input.record_text_matches(word, Some(&normalized), record);
+    }
+}
+
+pub(crate) fn leet_character(c: char) -> char {
+    match c {
+        '0' => 'o',
+        '1' | '!' | '|' => 'i',
+        '2' => 'z',
+        '3' => 'e',
+        '4' | '@' => 'a',
+        '5' | '$' => 's',
+        '6' => 'g',
+        '7' | '+' => 't',
+        '8' => 'b',
+        '9' => 'g',
+        _ => c,
     }
 }
 

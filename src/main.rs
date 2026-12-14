@@ -1,5 +1,5 @@
 use generator::{generate, GenerateOptions, LENGTH_RANGE};
-use rpassword::read_password;
+use rpassword::{prompt_password, read_password};
 use std::ffi::OsString;
 use std::io::{self, Write};
 use std::process::ExitCode;
@@ -10,42 +10,53 @@ mod breaches;
 mod report;
 
 use breaches::check_breaches;
-use password_strength_checker::evaluate;
+use password_strength_checker::{evaluate, evaluate_with_personal_info, PersonalInfo};
 use report::{report, report_breaches};
 
 const USAGE: &str = "Usage:
-  password-strength-checker [--check-breaches]
+  password-strength-checker [--check-breaches] [--personal-info]
   password-strength-checker generate [--length N] [--no-symbols]
 
 Options:
   --check-breaches  Check Pwned Passwords over HTTPS using a five-character hash prefix.
+  --personal-info   Ask for optional personal details and compare them locally.
   --length N        Generate N characters (16–256; default: 24).
   --no-symbols      Generate using only ASCII letters and digits.
   -h, --help        Show this help.";
 
 #[derive(Debug, PartialEq, Eq)]
 enum Command {
-    Analyze { check_breaches: bool },
+    Analyze {
+        check_breaches: bool,
+        personal_info: bool,
+    },
     Generate(GenerateOptions),
     Help,
 }
 
-fn parse_args(mut args: impl Iterator<Item = OsString>) -> Result<Command, &'static str> {
-    let command = match args.next() {
-        None => Command::Analyze {
-            check_breaches: false,
-        },
-        Some(arg) if arg == "--check-breaches" => Command::Analyze {
-            check_breaches: true,
-        },
-        Some(arg) if arg == "generate" => return parse_generate_args(args),
-        Some(arg) if arg == "-h" || arg == "--help" => Command::Help,
-        Some(_) => return Err("Invalid arguments."),
-    };
-    if args.next().is_some() {
-        return Err("Invalid arguments.");
+fn parse_args(args: impl Iterator<Item = OsString>) -> Result<Command, &'static str> {
+    let mut args = args.peekable();
+    if args.peek().is_some_and(|arg| arg == "generate") {
+        args.next();
+        return parse_generate_args(args);
     }
-    Ok(command)
+
+    let mut check_breaches = false;
+    let mut personal_info = false;
+    while let Some(arg) = args.next() {
+        match arg.to_str() {
+            Some("--check-breaches") if !check_breaches => check_breaches = true,
+            Some("--personal-info") if !personal_info => personal_info = true,
+            Some("-h" | "--help") if !check_breaches && !personal_info && args.peek().is_none() => {
+                return Ok(Command::Help);
+            }
+            _ => return Err("Invalid arguments."),
+        }
+    }
+    Ok(Command::Analyze {
+        check_breaches,
+        personal_info,
+    })
 }
 
 fn parse_generate_args(args: impl Iterator<Item = OsString>) -> Result<Command, &'static str> {
@@ -82,7 +93,10 @@ fn parse_generate_args(args: impl Iterator<Item = OsString>) -> Result<Command, 
 
 fn main() -> ExitCode {
     match parse_args(std::env::args_os().skip(1)) {
-        Ok(Command::Analyze { check_breaches }) => analyze(check_breaches),
+        Ok(Command::Analyze {
+            check_breaches,
+            personal_info,
+        }) => analyze(check_breaches, personal_info),
         Ok(Command::Generate(options)) => match generate(options) {
             Ok(password) => {
                 if writeln!(io::stdout().lock(), "{password}").is_err() {
@@ -107,7 +121,7 @@ fn main() -> ExitCode {
     }
 }
 
-fn analyze(check_enabled: bool) -> ExitCode {
+fn analyze(check_enabled: bool, ask_personal_info: bool) -> ExitCode {
     println!("========== PASSWORD STRENGTH CHECKER ==========");
     print!("Ingresa la contraseña: ");
     if io::stdout().flush().is_err() {
@@ -116,7 +130,17 @@ fn analyze(check_enabled: bool) -> ExitCode {
     }
     match read_password() {
         Ok(password) => {
-            let analysis = evaluate(&password);
+            let analysis = if ask_personal_info {
+                match read_personal_info() {
+                    Ok(info) => evaluate_with_personal_info(&password, &info),
+                    Err(_) => {
+                        eprintln!("Could not read the optional personal details.");
+                        return ExitCode::FAILURE;
+                    }
+                }
+            } else {
+                evaluate(&password)
+            };
             report(&analysis);
             report_breaches(check_breaches(&password, check_enabled));
             ExitCode::SUCCESS
@@ -126,6 +150,16 @@ fn analyze(check_enabled: bool) -> ExitCode {
             ExitCode::FAILURE
         }
     }
+}
+
+fn read_personal_info() -> io::Result<PersonalInfo> {
+    println!("Optional personal details. Press Enter to skip any field.");
+    Ok(PersonalInfo {
+        name: prompt_password("Name and surnames: ")?,
+        birth_date: prompt_password("Birth date (YYYY-MM-DD or DD-MM-YYYY): ")?,
+        username: prompt_password("Username: ")?,
+        email: prompt_password("Email address: ")?,
+    })
 }
 
 #[cfg(test)]
@@ -138,14 +172,32 @@ mod tests {
             parse_args(std::iter::empty()),
             Ok(Command::Analyze {
                 check_breaches: false,
+                personal_info: false,
             })
         );
         assert_eq!(
             parse_args(["--check-breaches"].into_iter().map(OsString::from)),
             Ok(Command::Analyze {
                 check_breaches: true,
+                personal_info: false,
             })
         );
+    }
+
+    #[test]
+    fn personal_information_can_be_selected_alone_or_with_breach_lookup() {
+        for (flags, check_breaches) in [
+            (&["--personal-info"][..], false),
+            (&["--personal-info", "--check-breaches"][..], true),
+        ] {
+            assert_eq!(
+                parse_args(flags.iter().map(OsString::from)),
+                Ok(Command::Analyze {
+                    check_breaches,
+                    personal_info: true
+                })
+            );
+        }
     }
 
     #[test]
