@@ -1,11 +1,20 @@
 use eframe::egui;
 use password_strength_checker::notices;
 
+use crate::theme;
+
 #[cfg(not(feature = "enterprise"))]
 const EDITION: &str = "Community edition, licensed under the Apache License 2.0.";
 #[cfg(feature = "enterprise")]
 const EDITION: &str = "Enterprise edition. The enterprise features are licensed under \
     the commercial licence below; the rest under the Apache License 2.0.";
+
+/// Licences of the bundled Atkinson Hyperlegible fonts (SIL OFL 1.1).
+const FONT_LICENCES: &str = concat!(
+    include_str!("../assets/fonts/OFL-AtkinsonHyperlegibleNext.txt"),
+    "\n\n",
+    include_str!("../assets/fonts/OFL-AtkinsonHyperlegibleMono.txt"),
+);
 
 /// About tab: edition, breach data credit, licences and third-party notices.
 pub(super) struct About {
@@ -22,6 +31,7 @@ impl Default for About {
             ("Apache License 2.0", notices::LICENSE),
             ("Notices and data sources", notices::NOTICE),
             ("Third-party licences", notices::THIRD_PARTY_NOTICES),
+            ("Fonts", FONT_LICENCES),
         ]);
         Self {
             texts: texts
@@ -34,17 +44,18 @@ impl Default for About {
 
 impl About {
     pub(super) fn show(&self, ui: &mut egui::Ui) {
-        ui.label(egui::RichText::new(format!("Version {}", env!("CARGO_PKG_VERSION"))).strong());
+        theme::section(ui, &format!("Version {}", env!("CARGO_PKG_VERSION")));
         ui.label(EDITION);
         ui.add_space(12.0);
-        ui.label(egui::RichText::new("Breach data").strong());
+        theme::section(ui, "Breach data");
         ui.label(
             "The optional breach check uses Pwned Passwords by Have I Been Pwned. \
              Only the first five characters of the password's SHA-1 hash are sent, \
-             and only when you select Analyze & check breaches.",
+             and only when you select Analyze and check breaches.",
         );
         ui.hyperlink("https://haveibeenpwned.com/Passwords");
         ui.add_space(12.0);
+        theme::section(ui, "Licences");
 
         let row_height = ui.text_style_height(&egui::TextStyle::Monospace);
         for (title, lines) in &self.texts {

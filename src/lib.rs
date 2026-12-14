@@ -42,6 +42,6 @@ pub use entropy::EntropyAnalysis;
 pub use generator::{generate, GenerateError, GenerateOptions, LENGTH_RANGE};
 pub use length::{LengthResult, LengthStatus};
 pub use password_check::{evaluate, evaluate_with_personal_info, PasswordAnalysis};
-pub use patterns::{PatternResult, PatternRule, PatternType};
+pub use patterns::{PatternResult, PatternRule, PatternSegment, PatternType};
 pub use personal_info::{PersonalInfo, PersonalInfoKind, PersonalInfoResult};
 pub use scoring::{SecurityResult, SecurityStatus};

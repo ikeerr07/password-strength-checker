@@ -98,6 +98,18 @@ impl PatternType {
 pub struct PatternResult {
     pub patterns_detected: Vec<&'static PatternRule>,
     pub covered_chars: usize,
+    /// The password from start to end, split as the cheapest guess explains
+    /// it. Segments hold lengths and categories only, never characters.
+    pub segments: Vec<PatternSegment>,
+}
+
+/// A run of consecutive characters guessed the same way.
+#[derive(Debug, PartialEq, Eq, Clone, Copy)]
+pub struct PatternSegment {
+    /// Number of Unicode scalar values.
+    pub len: usize,
+    /// Pattern that explains the run, or `None` for characters guessed one by one.
+    pub kind: Option<PatternType>,
 }
 
 #[cfg(test)]
@@ -124,9 +136,24 @@ pub(crate) fn analyze(password: &str, bits_per_char: f64) -> (PatternResult, f64
         });
     }
     let estimate = cheapest_split(&matches, input.chars.len(), bits_per_char);
-    let mut covered = vec![false; input.chars.len()];
+    // `used` lists a repeated block before the matches inside its first copy,
+    // so painting in order keeps the most specific match for each position.
+    let mut owner: Vec<Option<usize>> = vec![None; input.chars.len()];
     for &index in &estimate.used {
-        covered[matches[index].range.clone()].fill(true);
+        owner[matches[index].range.clone()].fill(Some(index));
+    }
+    let mut segments: Vec<PatternSegment> = Vec::new();
+    for (position, current) in owner.iter().enumerate() {
+        if position > 0 && owner[position - 1] == *current {
+            if let Some(last) = segments.last_mut() {
+                last.len += 1;
+            }
+        } else {
+            segments.push(PatternSegment {
+                len: 1,
+                kind: current.map(|index| rules[index].kind),
+            });
+        }
     }
     let patterns_detected = PatternType::RULES
         .iter()
@@ -139,7 +166,8 @@ pub(crate) fn analyze(password: &str, bits_per_char: f64) -> (PatternResult, f64
         .collect();
     let result = PatternResult {
         patterns_detected,
-        covered_chars: covered.into_iter().filter(|&value| value).count(),
+        covered_chars: owner.iter().filter(|value| value.is_some()).count(),
+        segments,
     };
     (result, estimate.bits)
 }
@@ -205,5 +233,60 @@ mod tests {
     #[test]
     fn a_date_and_its_year_cover_the_same_characters_only_once() {
         assert_eq!(patterns("29/02/2024").covered_chars, 10);
+    }
+
+    fn segments(password: &str) -> Vec<(usize, Option<PatternType>)> {
+        patterns(password)
+            .segments
+            .iter()
+            .map(|segment| (segment.len, segment.kind))
+            .collect()
+    }
+
+    #[test]
+    fn segments_follow_the_cheapest_split_in_order() {
+        assert_eq!(
+            segments("Password1234!"),
+            [
+                (8, Some(PatternType::Common)),
+                (4, Some(PatternType::Numeric)),
+                (1, None),
+            ]
+        );
+        assert_eq!(segments("zK9*Xf2"), [(7, None)]);
+        assert!(segments("").is_empty());
+    }
+
+    #[test]
+    fn segments_keep_adjacent_matches_of_the_same_kind_apart() {
+        assert_eq!(
+            segments("abcde!wxyz"),
+            [
+                (5, Some(PatternType::Alphabetic)),
+                (1, None),
+                (4, Some(PatternType::Alphabetic)),
+            ]
+        );
+        let lengths: usize = segments("Password!P@ssw0rd")
+            .iter()
+            .map(|(len, _)| len)
+            .sum();
+        assert_eq!(lengths, 17);
+    }
+
+    #[test]
+    fn segments_count_unicode_scalars_and_match_the_coverage() {
+        for password in ["Contraseña2024!", "29/02/2024", "abcabcabc", "密碼密碼密碼"] {
+            let result = patterns(password);
+            let total: usize = result.segments.iter().map(|segment| segment.len).sum();
+            assert_eq!(total, password.chars().count(), "{password}");
+            let covered: usize = result
+                .segments
+                .iter()
+                .filter(|segment| segment.kind.is_some())
+                .map(|segment| segment.len)
+                .sum();
+            assert_eq!(covered, result.covered_chars, "{password}");
+        }
     }
 }
