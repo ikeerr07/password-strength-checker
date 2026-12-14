@@ -1,5 +1,4 @@
-use crate::breaches::BreachStatus;
-use password_strength_checker::{PasswordAnalysis, PatternType};
+use password_strength_checker::{BreachStatus, PasswordAnalysis, PatternType};
 
 pub fn report(analysis: &PasswordAnalysis) {
     let PasswordAnalysis {

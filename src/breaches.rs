@@ -1,3 +1,4 @@
+use password_strength_checker::BreachStatus;
 use sha1::{Digest, Sha1};
 use std::fmt::Write;
 use std::time::Duration;
@@ -8,19 +9,11 @@ const MAX_RESPONSE_BYTES: u64 = 128 * 1024;
 const PREFIX_LENGTH: usize = 5;
 const SUFFIX_LENGTH: usize = 35;
 
-#[derive(Debug, PartialEq, Eq)]
-pub enum BreachStatus {
-    Skipped,
-    Found,
-    NoMatch,
-    Unavailable,
-}
-
 pub fn check_breaches(password: &str, enabled: bool) -> BreachStatus {
     check_with(password, enabled, fetch_range)
 }
 
-fn check_with(
+pub(crate) fn check_with(
     password: &str,
     enabled: bool,
     fetch: impl FnOnce(&str) -> Option<String>,
