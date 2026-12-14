@@ -118,6 +118,11 @@ fn show_analysis(ui: &mut egui::Ui, analysis: &PasswordAnalysis) {
             .desired_height(8.0),
     );
 
+    ui.add_space(12.0);
+    ui.label(egui::RichText::new("Entropy Analysis").strong());
+    ui.monospace(analysis.entropy.to_string());
+    ui.small("Model estimate. Actual entropy depends on how the password was chosen.");
+
     ui.add_space(18.0);
     ui.label(egui::RichText::new("Detected patterns").strong());
     if analysis.patterns.patterns_detected.is_empty() {
@@ -191,6 +196,8 @@ mod tests {
         let expected = evaluate(password);
         let displayed_score = format!("{}/100", expected.security.score);
         assert!(result.iter().any(|text| text.ends_with(&displayed_score)));
+        assert!(result.iter().any(|text| text == "Entropy Analysis"));
+        assert!(result.contains(&expected.entropy.to_string()));
         for rule in expected.patterns.patterns_detected {
             assert!(result.iter().any(|text| text.ends_with(rule.label)));
         }
