@@ -39,6 +39,10 @@ pub fn report(analysis: &PasswordAnalysis) {
         patterns.patterns_detected.len(),
         PatternType::RULES.len()
     );
+    println!(
+        "Characters covered by predictable patterns: {} / {}",
+        patterns.covered_chars, length.count
+    );
 
     println!("\n========== SECURITY SCORE ==========\n");
     let filled = security.score.min(100) / 5;
@@ -53,7 +57,7 @@ pub fn report(analysis: &PasswordAnalysis) {
     for recommendation in &security.recommendations {
         println!("- {}", recommendation);
     }
-    println!("\nHeuristic score based on the local analysis.");
+    println!("\nRelative estimate based on length, character variety, and detected patterns.");
 }
 
 pub fn report_breaches(status: BreachStatus) {

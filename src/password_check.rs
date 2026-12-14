@@ -26,11 +26,15 @@ pub fn evaluate(password: &str) -> PasswordAnalysis {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::patterns::PatternType;
     use crate::scoring::SecurityStatus;
 
     #[test]
     fn empty_password() {
-        assert_eq!(evaluate("").security.score, 0);
+        let analysis = evaluate("");
+        assert_eq!(analysis.patterns.covered_chars, 0);
+        assert_eq!(analysis.security.score, 0);
+        assert_eq!(analysis.security.status, SecurityStatus::VeryWeak);
     }
     #[test]
     fn scores_at_length_boundaries() {
@@ -46,12 +50,13 @@ mod tests {
         }
     }
     #[test]
-    fn overlapping_patterns_are_penalized() {
-        let result = evaluate("Password1234567890!").security;
-        assert_eq!(result.score, 36);
-        assert_eq!(result.status, SecurityStatus::Weak);
+    fn overlapping_patterns_reduce_the_score_once_per_character() {
+        let analysis = evaluate("Password1234567890!");
+        assert_eq!(analysis.patterns.covered_chars, 18);
+        assert_eq!(analysis.security.score, 5);
+        assert_eq!(analysis.security.status, SecurityStatus::VeryWeak);
         assert_eq!(
-            &result.recommendations[..3],
+            &analysis.security.recommendations[..3],
             [
                 "Avoid consecutive digits.",
                 "Avoid predictable keyboard paths.",
@@ -59,15 +64,54 @@ mod tests {
             ]
         );
     }
+
     #[test]
-    fn patterns_cap_the_score() {
-        assert_eq!(evaluate("zK9*Xf2!rU8^mQ5$vL7#Password").security.score, 39);
-        assert_eq!(evaluate("zK9*Xf2!rU8^mQ5$vL7#P@ssw0rd").security.score, 39);
+    fn wider_pattern_coverage_lowers_the_score() {
+        let shorter_sequence = evaluate("aBcD!zK9*Xf2!rU8^mQ5");
+        let longer_sequence = evaluate("aBcDeFgH*Xf2!rU8^mQ5");
+        assert_eq!(shorter_sequence.length.count, longer_sequence.length.count);
         assert_eq!(
-            evaluate("zK9*Xf2!rU8^mQ5$vL7#2400/02/29").security.score,
-            79
+            shorter_sequence.complexity.score,
+            longer_sequence.complexity.score
         );
+        for analysis in [&shorter_sequence, &longer_sequence] {
+            let [rule] = analysis.patterns.patterns_detected.as_slice() else {
+                panic!("expected just one rule to match");
+            };
+            assert_eq!(rule.kind, PatternType::Alphabetic);
+        }
+        assert_eq!(shorter_sequence.patterns.covered_chars, 4);
+        assert_eq!(longer_sequence.patterns.covered_chars, 8);
+        assert_eq!(shorter_sequence.security.score, 80);
+        assert_eq!(longer_sequence.security.score, 60);
     }
+
+    #[test]
+    fn common_word_with_a_short_suffix_remains_weak() {
+        let analysis = evaluate("Password123!");
+        assert_eq!(analysis.patterns.covered_chars, 8);
+        assert_eq!(analysis.security.score, 22);
+        assert_eq!(analysis.security.status, SecurityStatus::Weak);
+    }
+
+    #[test]
+    fn long_passphrase_with_one_character_category_can_score_high() {
+        let analysis = evaluate("luna cobre tilo musgo");
+        assert_eq!(analysis.complexity.score, 1);
+        assert_eq!(analysis.patterns.covered_chars, 0);
+        assert_eq!(analysis.security.score, 85);
+        assert_eq!(analysis.security.status, SecurityStatus::VeryStrong);
+    }
+
+    #[test]
+    fn coverage_counts_unicode_scalars() {
+        let analysis = evaluate("İ🪁🪁🪁🪁-CONTRASEÑA");
+        assert_eq!(analysis.length.count, 16);
+        assert_eq!(analysis.patterns.covered_chars, 14);
+        assert_eq!(analysis.security.score, 9);
+        assert_eq!(analysis.security.status, SecurityStatus::VeryWeak);
+    }
+
     #[test]
     fn long_password_without_patterns_can_score_100() {
         assert_eq!(evaluate("zK9*Xf2!rU8^mQ5$vL7#").security.score, 100);
