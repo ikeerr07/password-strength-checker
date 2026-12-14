@@ -1,6 +1,6 @@
 use eframe::egui;
 use password_strength_checker::{
-    evaluate_with_personal_info, PasswordAnalysis, PersonalInfo, SecurityStatus,
+    evaluate_with_personal_info, PasswordAnalysis, PasswordPolicy, PersonalInfo, SecurityStatus,
 };
 
 const WINDOW_TITLE: &str = "Password Strength Checker";
@@ -30,6 +30,9 @@ struct PasswordApp {
     show_password: bool,
     analysis: Option<PasswordAnalysis>,
     personal_info: PersonalInfo,
+    policy_path: String,
+    policy: Option<PasswordPolicy>,
+    policy_error: Option<String>,
     initial_focus_set: bool,
 }
 
@@ -49,12 +52,17 @@ impl PasswordApp {
                     ui.add_space(20.0);
                     self.show_password_input(ui);
                     self.show_personal_info_inputs(ui);
+                    self.show_policy_input(ui);
                     ui.add_space(16.0);
                     ui.separator();
                     ui.add_space(12.0);
 
                     if let Some(analysis) = &self.analysis {
                         show_analysis(ui, analysis);
+                        if let Some(policy) = &self.policy {
+                            ui.add_space(12.0);
+                            ui.label(policy.evaluate(analysis).to_string());
+                        }
                     } else if self.password.is_empty() {
                         ui.label("Enter a password to see its estimated strength.");
                     } else {
@@ -125,6 +133,54 @@ impl PasswordApp {
                 if field.changed() {
                     self.analysis = None;
                 }
+            }
+        });
+    }
+    fn show_policy_input(&mut self, ui: &mut egui::Ui) {
+        ui.collapsing("Security policy (optional)", |ui| {
+            let label = ui.label("TOML policy path");
+            if ui
+                .text_edit_singleline(&mut self.policy_path)
+                .labelled_by(label.id)
+                .changed()
+            {
+                self.policy = None;
+                self.policy_error = None;
+            }
+            ui.horizontal(|ui| {
+                let load = ui.add_enabled(
+                    !self.policy_path.trim().is_empty(),
+                    egui::Button::new("Load policy"),
+                );
+                if load.clicked() {
+                    let result = std::fs::read_to_string(self.policy_path.trim())
+                        .map_err(|error| format!("Could not read the password policy: {error}"))
+                        .and_then(|config| {
+                            config.parse::<PasswordPolicy>().map_err(|error| {
+                                format!("Invalid password policy: {}", error.message())
+                            })
+                        });
+                    match result {
+                        Ok(policy) => {
+                            self.policy = Some(policy);
+                            self.policy_error = None;
+                        }
+                        Err(message) => {
+                            self.policy = None;
+                            self.policy_error = Some(message);
+                        }
+                    }
+                }
+                if ui.button("Clear").clicked() {
+                    self.policy_path.clear();
+                    self.policy = None;
+                    self.policy_error = None;
+                }
+            });
+            if let Some(message) = &self.policy_error {
+                ui.label(message);
+            } else if self.policy.is_some() {
+                ui.label("Policy loaded.");
             }
         });
     }
@@ -239,6 +295,24 @@ mod tests {
         let edited = frame(&mut app, &context, vec![Event::Text("x".to_owned())]);
         assert!(app.analysis.is_none());
         assert!(edited.iter().any(|text| text.starts_with("Select Analyze")));
+    }
+
+    #[test]
+    fn loaded_policy_displays_its_result_alongside_the_strength() {
+        let password = "luna cobre tilo musgo";
+        let analysis = evaluate(password);
+        let strength = format!("{}/100", analysis.security.score);
+        let mut app = PasswordApp {
+            password: password.to_owned(),
+            analysis: Some(analysis),
+            policy: Some("[password_policy]\nmin_uppercase = 1".parse().unwrap()),
+            ..Default::default()
+        };
+        let report = frame(&mut app, &egui::Context::default(), vec![]);
+        assert!(report.iter().any(|text| text.ends_with(&strength)));
+        assert!(report
+            .iter()
+            .any(|text| text.starts_with("Security policy: FAILED")));
     }
 
     #[test]

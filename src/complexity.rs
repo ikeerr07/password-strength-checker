@@ -14,40 +14,45 @@ pub struct CharFlags {
     pub special_char: bool,
 }
 
+#[derive(Default)]
+pub struct CharacterCounts {
+    pub uppercase: usize,
+    pub lowercase: usize,
+    pub numbers: usize,
+    pub symbols: usize,
+}
+
 pub struct ComplexityResult {
     pub flags: CharFlags,
+    pub counts: CharacterCounts,
     pub score: usize,
     pub status: ComplexityStatus,
 }
 
 pub fn complexity(password: &str) -> ComplexityResult {
-    let mut hardness = CharFlags {
-        uppercase: false,
-        lowercase: false,
-        numbers: false,
-        special_char: false,
-    };
-
+    let mut counts = CharacterCounts::default();
     for character in password.chars() {
-        if character.is_uppercase() {
-            hardness.uppercase = true;
-        }
-
-        if character.is_lowercase() {
-            hardness.lowercase = true;
-        }
-
-        if character.is_numeric() {
-            hardness.numbers = true;
-        }
-
-        if character.is_ascii_punctuation() {
-            hardness.special_char = true;
-        }
+        counts.uppercase += usize::from(character.is_uppercase());
+        counts.lowercase += usize::from(character.is_lowercase());
+        counts.numbers += usize::from(character.is_numeric());
+        counts.symbols += usize::from(character.is_ascii_punctuation());
     }
 
-    let score = score_complexity(&hardness);
-
+    let flags = CharFlags {
+        uppercase: counts.uppercase > 0,
+        lowercase: counts.lowercase > 0,
+        numbers: counts.numbers > 0,
+        special_char: counts.symbols > 0,
+    };
+    let score = [
+        flags.uppercase,
+        flags.lowercase,
+        flags.numbers,
+        flags.special_char,
+    ]
+    .into_iter()
+    .filter(|&present| present)
+    .count();
     let status = match score {
         0 => ComplexityStatus::None,
         1 => ComplexityStatus::VeryLow,
@@ -58,33 +63,13 @@ pub fn complexity(password: &str) -> ComplexityResult {
     };
 
     ComplexityResult {
-        flags: hardness,
+        flags,
+        counts,
         score,
         status,
     }
 }
 
-fn score_complexity(hardness: &CharFlags) -> usize {
-    let mut score = 0;
-
-    if hardness.uppercase {
-        score += 1;
-    }
-
-    if hardness.lowercase {
-        score += 1;
-    }
-
-    if hardness.numbers {
-        score += 1;
-    }
-
-    if hardness.special_char {
-        score += 1;
-    }
-
-    score
-}
 #[cfg(test)]
 mod tests {
     use super::*;

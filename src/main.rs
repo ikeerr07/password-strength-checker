@@ -2,6 +2,7 @@ use generator::{generate, GenerateOptions, LENGTH_RANGE};
 use rpassword::{prompt_password, read_password};
 use std::ffi::OsString;
 use std::io::{self, Write};
+use std::path::PathBuf;
 use std::process::ExitCode;
 
 mod generator;
@@ -10,26 +11,33 @@ mod breaches;
 mod report;
 
 use breaches::check_breaches;
-use password_strength_checker::{evaluate, evaluate_with_personal_info, PersonalInfo};
+use password_strength_checker::{
+    evaluate, evaluate_with_personal_info, PasswordPolicy, PersonalInfo,
+};
 use report::{report, report_breaches};
 
 const USAGE: &str = "Usage:
-  password-strength-checker [--check-breaches] [--personal-info]
+  password-strength-checker [--check-breaches] [--personal-info] [--policy PATH]
   password-strength-checker generate [--length N] [--no-symbols]
 
 Options:
   --check-breaches  Check Pwned Passwords over HTTPS using a five-character hash prefix.
   --personal-info   Ask for optional personal details and compare them locally.
+  --policy PATH     Evaluate the local TOML password policy at PATH.
   --length N        Generate N characters (16–256; default: 24).
   --no-symbols      Generate using only ASCII letters and digits.
   -h, --help        Show this help.";
 
+#[derive(Debug, Default, PartialEq, Eq)]
+struct AnalyzeOptions {
+    check_breaches: bool,
+    personal_info: bool,
+    policy_path: Option<PathBuf>,
+}
+
 #[derive(Debug, PartialEq, Eq)]
 enum Command {
-    Analyze {
-        check_breaches: bool,
-        personal_info: bool,
-    },
+    Analyze(AnalyzeOptions),
     Generate(GenerateOptions),
     Help,
 }
@@ -41,22 +49,27 @@ fn parse_args(args: impl Iterator<Item = OsString>) -> Result<Command, &'static 
         return parse_generate_args(args);
     }
 
-    let mut check_breaches = false;
-    let mut personal_info = false;
+    let mut options = AnalyzeOptions::default();
     while let Some(arg) = args.next() {
         match arg.to_str() {
-            Some("--check-breaches") if !check_breaches => check_breaches = true,
-            Some("--personal-info") if !personal_info => personal_info = true,
-            Some("-h" | "--help") if !check_breaches && !personal_info && args.peek().is_none() => {
+            Some("--check-breaches") if !options.check_breaches => options.check_breaches = true,
+            Some("--personal-info") if !options.personal_info => options.personal_info = true,
+            Some("--policy") if options.policy_path.is_none() => {
+                let path = args
+                    .next()
+                    .filter(|value| !value.is_empty() && !value.to_string_lossy().starts_with('-'))
+                    .ok_or("--policy requires a file path.")?;
+                options.policy_path = Some(PathBuf::from(path));
+            }
+            Some("-h" | "--help")
+                if options == AnalyzeOptions::default() && args.peek().is_none() =>
+            {
                 return Ok(Command::Help);
             }
             _ => return Err("Invalid arguments."),
         }
     }
-    Ok(Command::Analyze {
-        check_breaches,
-        personal_info,
-    })
+    Ok(Command::Analyze(options))
 }
 
 fn parse_generate_args(args: impl Iterator<Item = OsString>) -> Result<Command, &'static str> {
@@ -93,10 +106,7 @@ fn parse_generate_args(args: impl Iterator<Item = OsString>) -> Result<Command, 
 
 fn main() -> ExitCode {
     match parse_args(std::env::args_os().skip(1)) {
-        Ok(Command::Analyze {
-            check_breaches,
-            personal_info,
-        }) => analyze(check_breaches, personal_info),
+        Ok(Command::Analyze(options)) => analyze(options),
         Ok(Command::Generate(options)) => match generate(options) {
             Ok(password) => {
                 if writeln!(io::stdout().lock(), "{password}").is_err() {
@@ -121,7 +131,26 @@ fn main() -> ExitCode {
     }
 }
 
-fn analyze(check_enabled: bool, ask_personal_info: bool) -> ExitCode {
+fn analyze(options: AnalyzeOptions) -> ExitCode {
+    let policy = if let Some(path) = options.policy_path {
+        let config = match std::fs::read_to_string(path) {
+            Ok(config) => config,
+            Err(error) => {
+                eprintln!("Could not read the password policy: {error}");
+                return ExitCode::FAILURE;
+            }
+        };
+        match config.parse::<PasswordPolicy>() {
+            Ok(policy) => Some(policy),
+            Err(error) => {
+                eprintln!("Invalid password policy: {}", error.message());
+                return ExitCode::FAILURE;
+            }
+        }
+    } else {
+        None
+    };
+
     println!("========== PASSWORD STRENGTH CHECKER ==========");
     print!("Ingresa la contraseña: ");
     if io::stdout().flush().is_err() {
@@ -130,7 +159,7 @@ fn analyze(check_enabled: bool, ask_personal_info: bool) -> ExitCode {
     }
     match read_password() {
         Ok(password) => {
-            let analysis = if ask_personal_info {
+            let analysis = if options.personal_info {
                 match read_personal_info() {
                     Ok(info) => evaluate_with_personal_info(&password, &info),
                     Err(_) => {
@@ -142,7 +171,11 @@ fn analyze(check_enabled: bool, ask_personal_info: bool) -> ExitCode {
                 evaluate(&password)
             };
             report(&analysis);
-            report_breaches(check_breaches(&password, check_enabled));
+            if let Some(policy) = &policy {
+                println!("\n========== SECURITY POLICY ==========\n");
+                println!("{}", policy.evaluate(&analysis));
+            }
+            report_breaches(check_breaches(&password, options.check_breaches));
             ExitCode::SUCCESS
         }
         Err(_) => {
@@ -170,17 +203,14 @@ mod tests {
     fn breach_lookup_requires_explicit_opt_in() {
         assert_eq!(
             parse_args(std::iter::empty()),
-            Ok(Command::Analyze {
-                check_breaches: false,
-                personal_info: false,
-            })
+            Ok(Command::Analyze(AnalyzeOptions::default()))
         );
         assert_eq!(
             parse_args(["--check-breaches"].into_iter().map(OsString::from)),
-            Ok(Command::Analyze {
+            Ok(Command::Analyze(AnalyzeOptions {
                 check_breaches: true,
-                personal_info: false,
-            })
+                ..Default::default()
+            }))
         );
     }
 
@@ -192,12 +222,35 @@ mod tests {
         ] {
             assert_eq!(
                 parse_args(flags.iter().map(OsString::from)),
-                Ok(Command::Analyze {
+                Ok(Command::Analyze(AnalyzeOptions {
                     check_breaches,
-                    personal_info: true
-                })
+                    personal_info: true,
+                    ..Default::default()
+                }))
             );
         }
+    }
+
+    #[test]
+    fn policy_paths_are_explicit_and_can_be_combined_with_other_options() {
+        assert_eq!(
+            parse_args(
+                ["--policy", "example policy.toml", "--personal-info"]
+                    .into_iter()
+                    .map(OsString::from)
+            ),
+            Ok(Command::Analyze(AnalyzeOptions {
+                policy_path: Some("example policy.toml".into()),
+                personal_info: true,
+                ..Default::default()
+            }))
+        );
+        assert!(parse_args(
+            ["--policy", "--personal-info"]
+                .into_iter()
+                .map(OsString::from)
+        )
+        .is_err());
     }
 
     #[test]
