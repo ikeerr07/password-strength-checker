@@ -7,16 +7,10 @@ use std::process::ExitCode;
 mod generator;
 
 mod breaches;
-mod complexity;
-mod length;
-mod password_check;
-mod patterns;
-mod patterns_helper;
 mod report;
-mod scoring;
 
 use breaches::check_breaches;
-use password_check::evaluate;
+use password_strength_checker::evaluate;
 use report::{report, report_breaches};
 
 const USAGE: &str = "Usage:

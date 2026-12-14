@@ -15,6 +15,16 @@ cargo clippy --all-targets
 
 Para generar un binario optimizado: `cargo build --release`.
 
+## Interfaz gráfica en Linux
+
+```bash
+cargo run -p password-strength-desktop
+```
+
+La ventana requiere una sesión gráfica con X11 (o XWayland) y OpenGL. Escribe una contraseña y pulsa Enter o **Analyze**. El campo se oculta al abrir la aplicación y **Show password** alterna la visibilidad. También puedes usar Tab para cambiar de control. El resultado se borra al editar la entrada.
+
+La aplicación de escritorio usa el mismo análisis local que la CLI. Funciona sin conexión y no guarda la contraseña. La consulta opcional de filtraciones sigue disponible desde la CLI.
+
 ## Comprobar filtraciones
 
 ```bash
@@ -39,6 +49,8 @@ El comando escribe la contraseña seguida de un salto de línea en la salida est
 
 ## Arquitectura
 
+- `lib.rs`: expone el evaluador local que comparten la CLI y la ventana.
+- `desktop/src/main.rs`: ventana de escritorio y estado del formulario.
 - `main.rs`: opciones de la CLI, entrada oculta y coordinación del informe.
 - `breaches.rs`: consulta opcional y comparación local con las respuestas de Pwned Passwords.
 - `password_check.rs`: `evaluate(&str)` devuelve el análisis completo como datos.
