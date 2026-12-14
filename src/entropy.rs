@@ -1,5 +1,6 @@
-use std::collections::HashSet;
 use std::fmt;
+
+use zeroize::Zeroizing;
 
 #[derive(Debug, PartialEq)]
 pub struct EntropyAnalysis {
@@ -9,7 +10,7 @@ pub struct EntropyAnalysis {
 }
 
 pub(crate) fn estimate(password: &str, length: usize, covered_chars: usize) -> EntropyAnalysis {
-    let bits_per_character = (alphabet_size(password).max(1) as f64).log2();
+    let bits_per_character = (alphabet_size(password, length).max(1) as f64).log2();
     // Round the base and penalty before subtracting so the displayed values add up.
     let estimated_tenths = (length as f64 * bits_per_character * 10.0).round();
     let penalty_tenths = (covered_chars as f64 * bits_per_character * 10.0).round();
@@ -21,13 +22,13 @@ pub(crate) fn estimate(password: &str, length: usize, covered_chars: usize) -> E
     }
 }
 
-fn alphabet_size(password: &str) -> usize {
+fn alphabet_size(password: &str, length: usize) -> usize {
     let mut ascii_lowercase = 0;
     let mut ascii_uppercase = 0;
     let mut ascii_digits = 0;
     let mut ascii_punctuation = 0;
     let mut ascii_space = 0;
-    let mut other_characters = HashSet::new();
+    let mut other_characters = Zeroizing::new(Vec::new());
 
     for character in password.chars() {
         match character {
@@ -37,10 +38,16 @@ fn alphabet_size(password: &str) -> usize {
             ' ' => ascii_space = 1,
             _ if character.is_ascii_punctuation() => ascii_punctuation = 32,
             _ => {
-                other_characters.insert(character);
+                if other_characters.is_empty() {
+                    other_characters.reserve_exact(length);
+                }
+                other_characters.push(character);
             }
         }
     }
+
+    other_characters.sort_unstable();
+    other_characters.dedup();
 
     ascii_lowercase
         + ascii_uppercase

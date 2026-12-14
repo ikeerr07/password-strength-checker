@@ -15,7 +15,8 @@ pub struct PasswordAnalysis {
     pub personal_info: PersonalInfoResult,
 }
 
-/// Analyze a password locally and return the results without printing them.
+/// Borrow a password for analysis and return only the derived results.
+/// The caller controls the lifetime and cleanup of the supplied buffer.
 pub fn evaluate(password: &str) -> PasswordAnalysis {
     evaluate_with_result(password, PersonalInfoResult::Skipped)
 }

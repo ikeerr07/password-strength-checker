@@ -1,5 +1,8 @@
 use std::{fmt, ops::RangeInclusive};
 
+use secrecy::{ExposeSecretMut, SecretBox};
+use zeroize::Zeroizing;
+
 pub const LENGTH_RANGE: RangeInclusive<usize> = 16..=256;
 const ALPHANUMERIC: &[u8] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
 const SYMBOLS: &[u8] = b"!#$%&()*+,-./:;<=>?@[]^_{|}~";
@@ -43,7 +46,7 @@ impl std::error::Error for GenerateError {
     }
 }
 
-pub fn generate(options: GenerateOptions) -> Result<String, GenerateError> {
+pub fn generate(options: GenerateOptions) -> Result<SecretBox<String>, GenerateError> {
     if !LENGTH_RANGE.contains(&options.length) {
         return Err(GenerateError::InvalidLength);
     }
@@ -53,7 +56,7 @@ pub fn generate(options: GenerateOptions) -> Result<String, GenerateError> {
 fn generate_with(
     options: GenerateOptions,
     mut fill_random: impl FnMut(&mut [u8]) -> Result<(), getrandom::Error>,
-) -> Result<String, getrandom::Error> {
+) -> Result<SecretBox<String>, getrandom::Error> {
     let alphabet_size = ALPHANUMERIC.len()
         + if options.include_symbols {
             SYMBOLS.len()
@@ -62,10 +65,11 @@ fn generate_with(
         };
     // Discard the incomplete final group so every index has the same number of inputs.
     let cutoff = 256 / alphabet_size * alphabet_size;
-    let mut random = [0; 256];
-    let mut password = String::with_capacity(options.length);
-    while password.len() < options.length {
-        let remaining = options.length - password.len();
+    let mut random = Zeroizing::new([0; 256]);
+    let mut password = SecretBox::new(Box::new(String::with_capacity(options.length)));
+    let buffer = password.expose_secret_mut();
+    while buffer.len() < options.length {
+        let remaining = options.length - buffer.len();
         let batch = &mut random[..remaining];
         fill_random(batch)?;
         for &byte in batch.iter() {
@@ -77,7 +81,7 @@ fn generate_with(
                 } else {
                     SYMBOLS[index - ALPHANUMERIC.len()]
                 };
-                password.push(char::from(character));
+                buffer.push(char::from(character));
             }
         }
     }
@@ -87,6 +91,7 @@ fn generate_with(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use secrecy::ExposeSecret;
 
     #[test]
     fn public_api_rejects_lengths_outside_the_supported_range() {
@@ -109,7 +114,18 @@ mod tests {
             Ok(())
         })
         .unwrap();
-        assert_eq!(password, "!".repeat(24));
+        assert_eq!(password.expose_secret(), &"!".repeat(24));
+    }
+
+    #[test]
+    fn debug_output_redacts_generated_passwords() {
+        let password = generate_with(GenerateOptions::default(), |bytes| {
+            bytes.fill(0);
+            Ok(())
+        })
+        .unwrap();
+        assert_eq!(password.expose_secret(), &"A".repeat(24));
+        assert!(!format!("{password:?}").contains(password.expose_secret()));
     }
 
     #[test]
@@ -121,6 +137,7 @@ mod tests {
                     include_symbols,
                 };
                 let password = generate(options).unwrap();
+                let password = password.expose_secret();
                 assert_eq!(password.len(), length);
                 assert!(password.bytes().all(|byte| {
                     ALPHANUMERIC.contains(&byte) || include_symbols && SYMBOLS.contains(&byte)
@@ -149,7 +166,7 @@ mod tests {
         )
         .unwrap();
         assert_eq!(batch_sizes, [16, 2]);
-        assert_eq!(password, "9".repeat(16));
+        assert_eq!(password.expose_secret(), &"9".repeat(16));
     }
 
     #[test]

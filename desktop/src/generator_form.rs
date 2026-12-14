@@ -1,10 +1,11 @@
 use eframe::egui;
 use password_strength_checker::{generate, GenerateOptions, LENGTH_RANGE};
+use secrecy::{ExposeSecret, SecretBox};
 
 #[derive(Default)]
 pub(super) struct GeneratorForm {
     options: GenerateOptions,
-    password: Option<String>,
+    password: Option<SecretBox<String>>,
     show_password: bool,
     feedback: Option<String>,
 }
@@ -20,8 +21,7 @@ impl GeneratorForm {
             .labelled_by(label.id);
         ui.checkbox(&mut self.options.include_symbols, "Include symbols");
         if self.options != previous_options {
-            self.password = None;
-            self.feedback = None;
+            self.clear();
         }
 
         ui.add_space(8.0);
@@ -33,8 +33,9 @@ impl GeneratorForm {
                 .add_enabled(self.password.is_some(), egui::Button::new("Copy password"))
                 .clicked()
             {
-                if let Some(password) = &self.password {
-                    ui.ctx().copy_text(password.clone());
+                if let Some(password) = self.password.take() {
+                    ui.ctx().copy_text(password.expose_secret().to_owned());
+                    self.show_password = false;
                     self.feedback = Some("Password copied.".into());
                 }
             }
@@ -42,14 +43,15 @@ impl GeneratorForm {
 
         if let Some(password) = &self.password {
             ui.add_space(8.0);
-            let label = ui.label("Generated password");
-            ui.add(
-                egui::TextEdit::singleline(&mut password.as_str())
-                    .desired_width(ui.available_width())
-                    .font(egui::TextStyle::Monospace)
-                    .password(!self.show_password),
-            )
-            .labelled_by(label.id);
+            ui.label("Generated password");
+            let shown;
+            let text = if self.show_password {
+                password.expose_secret().as_str()
+            } else {
+                shown = "•".repeat(password.expose_secret().len());
+                &shown
+            };
+            ui.add(egui::Label::new(egui::RichText::new(text).monospace()).selectable(false));
             if ui
                 .checkbox(&mut self.show_password, "Show generated password")
                 .changed()
@@ -62,7 +64,14 @@ impl GeneratorForm {
         }
     }
 
+    pub(super) fn clear(&mut self) {
+        self.password = None;
+        self.show_password = false;
+        self.feedback = None;
+    }
+
     fn generate(&mut self) {
+        self.clear();
         match generate(self.options) {
             Ok(password) => {
                 self.password = Some(password);
@@ -135,7 +144,7 @@ mod tests {
             &context,
             click_label(initial, "Generate password"),
         );
-        let password = form.password.clone().unwrap();
+        let password = form.password.as_ref().unwrap().expose_secret().to_owned();
         assert_eq!(password.len(), 32);
         assert!(password.bytes().all(|byte| byte.is_ascii_alphanumeric()));
         assert!(generated.platform_output.commands.is_empty());
@@ -146,5 +155,6 @@ mod tests {
             .platform_output
             .commands
             .contains(&egui::OutputCommand::CopyText(password)));
+        assert!(form.password.is_none());
     }
 }

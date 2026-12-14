@@ -224,14 +224,14 @@ mod tests {
         );
 
         let mut details = PersonalInfo {
-            username: "zK9Xf2".into(),
+            username: Box::new(String::from("zK9Xf2")).into(),
             ..Default::default()
         };
         let found = policy.evaluate(&evaluate_with_personal_info(password, &details));
         assert_eq!(found.status, PolicyStatus::Failed);
         assert_eq!(found.findings, [PolicyFinding::PersonalInformation]);
 
-        details.username = "lirio".into();
+        details.username = Box::new(String::from("lirio")).into();
         assert_eq!(
             policy
                 .evaluate(&evaluate_with_personal_info(password, &details))

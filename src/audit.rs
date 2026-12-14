@@ -6,9 +6,11 @@ use std::{
     process::ExitCode,
 };
 
+use zeroize::{Zeroize, Zeroizing};
+
 use password_strength_checker::{
-    check_breaches, evaluate, AuditReport, BreachStatus, ExportFormat, PasswordPolicy,
-    PolicyFinding, PolicyResult, PolicyStatus,
+    evaluate, AuditReport, BreachQuery, BreachStatus, ExportFormat, PasswordPolicy, PolicyFinding,
+    PolicyResult, PolicyStatus,
 };
 
 #[derive(Debug, PartialEq, Eq)]
@@ -102,9 +104,12 @@ fn launch_with_options(args: impl Iterator<Item = OsString>) -> Result<AuditDeci
                 .to_owned(),
         );
     }
-    run(&options, input.lock(), io::stdout().lock(), |password| {
-        check_breaches(password, true)
-    })
+    run(
+        &options,
+        input.lock(),
+        io::stdout().lock(),
+        BreachQuery::lookup,
+    )
 }
 
 fn parse_args(mut args: impl Iterator<Item = OsString>) -> Result<AuditOptions, &'static str> {
@@ -169,14 +174,13 @@ pub(crate) fn load_policy(path: &Path) -> Result<PasswordPolicy, String> {
 
 fn run(
     options: &AuditOptions,
-    mut input: impl Read,
+    input: impl Read,
     output: impl Write,
-    lookup: impl FnOnce(&str) -> BreachStatus,
+    lookup: impl FnOnce(BreachQuery) -> BreachStatus,
 ) -> Result<AuditDecision, String> {
     let policy = load_policy(&options.policy)?;
-    let mut source = String::new();
-    input
-        .read_to_string(&mut source)
+    let input = read_secret_input(input)?;
+    let source = std::str::from_utf8(&input)
         .map_err(|_| "Could not read a UTF-8 password from standard input.")?;
     if source.is_empty() {
         return Err("No password was supplied on standard input.".to_owned());
@@ -184,18 +188,17 @@ fn run(
     let password = source
         .strip_suffix("\r\n")
         .or_else(|| source.strip_suffix('\n'))
-        .unwrap_or(&source);
+        .unwrap_or(source);
     if password.contains(['\n', '\r']) {
         return Err("Expected one password on one line.".to_owned());
     }
 
     let analysis = evaluate(password);
+    let query = options.check_breaches.then(|| BreachQuery::new(password));
+    drop(input);
+
     let result = policy.evaluate(&analysis);
-    let breach = if options.check_breaches {
-        lookup(password)
-    } else {
-        BreachStatus::Skipped
-    };
+    let breach = query.map_or(BreachStatus::Skipped, lookup);
     let report = AuditReport::new(&analysis, breach, Some(&result));
     if let Some(path) = &options.output {
         report.save(options.format, path)
@@ -205,6 +208,29 @@ fn run(
     .map_err(|error| format!("Could not write the audit report: {error}"))?;
 
     Ok(AuditDecision::from_results(&result, breach))
+}
+
+fn read_secret_input(mut input: impl Read) -> Result<Zeroizing<Vec<u8>>, &'static str> {
+    let mut input_bytes = Zeroizing::new(Vec::new());
+    let mut chunk = Zeroizing::new([0; 4096]);
+    loop {
+        let length = match input.read(chunk.as_mut()) {
+            Ok(0) => return Ok(input_bytes),
+            Ok(length) => length,
+            Err(error) if error.kind() == io::ErrorKind::Interrupted => continue,
+            Err(_) => return Err("Could not read the password from standard input."),
+        };
+        let required = input_bytes.len() + length;
+        if required > input_bytes.capacity() {
+            // Moving to a new protected allocation wipes the old one before it is freed.
+            let capacity = required.max(input_bytes.capacity().saturating_mul(2));
+            let mut larger = Zeroizing::new(Vec::with_capacity(capacity));
+            larger.extend_from_slice(&input_bytes);
+            input_bytes = larger;
+        }
+        input_bytes.extend_from_slice(&chunk[..length]);
+        chunk[..length].zeroize();
+    }
 }
 
 #[cfg(test)]
@@ -246,9 +272,8 @@ mod tests {
                 },
                 input.as_bytes(),
                 &mut output,
-                |password| {
+                |_| {
                     assert!(enabled);
-                    assert_eq!(password, PASSWORD);
                     lookup_status.unwrap_or(BreachStatus::Unavailable)
                 },
             )
@@ -260,6 +285,13 @@ mod tests {
             assert!(!exported.contains(SHA1_SUFFIX));
             assert!(serde_json::from_str::<serde_json::Value>(&exported).is_ok());
         }
+    }
+
+    #[test]
+    fn preserves_unicode_when_input_spans_several_read_buffers() {
+        let input = format!("{}密碼  \r\n", "x".repeat(4095));
+        let bytes = read_secret_input(input.as_bytes()).unwrap();
+        assert_eq!(bytes.as_slice(), input.as_bytes());
     }
 
     #[test]

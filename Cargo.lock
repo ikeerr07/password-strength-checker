@@ -172,6 +172,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "b0f73270c90b44a606fe795a9343b4dcdde2ba004e100a2657480afc6c70dfd7"
 dependencies = [
  "hybrid-array",
+ "zeroize",
 ]
 
 [[package]]
@@ -464,6 +465,7 @@ checksum = "f1dd6dbb5841937940781866fa1281a1ff7bd3bf827091440879f9994983d5c2"
 dependencies = [
  "block-buffer",
  "crypto-common",
+ "zeroize",
 ]
 
 [[package]]
@@ -1766,6 +1768,7 @@ dependencies = [
  "getrandom 0.4.4",
  "pdf-writer",
  "rpassword",
+ "secrecy",
  "serde",
  "serde_json",
  "sha1",
@@ -1773,6 +1776,7 @@ dependencies = [
  "toml",
  "ureq",
  "wasm-bindgen",
+ "zeroize",
 ]
 
 [[package]]
@@ -1782,6 +1786,7 @@ dependencies = [
  "eframe",
  "password-strength-checker",
  "rfd",
+ "secrecy",
  "tempfile",
 ]
 
@@ -2162,6 +2167,15 @@ name = "scopeguard"
 version = "1.2.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "94143f37725109f92c262ed2cf5e59bce7498c01bcc1502d7b9afe439a4e9f49"
+
+[[package]]
+name = "secrecy"
+version = "0.10.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "e891af845473308773346dc847b2c23ee78fe442e0472ac50e22a18a93d3ae5a"
+dependencies = [
+ "zeroize",
+]
 
 [[package]]
 name = "semver"

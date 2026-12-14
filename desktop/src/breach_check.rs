@@ -2,7 +2,7 @@ use std::sync::mpsc::{self, Receiver, TryRecvError};
 use std::thread;
 
 use eframe::egui;
-use password_strength_checker::{check_breaches, BreachStatus};
+use password_strength_checker::{BreachQuery, BreachStatus};
 
 #[derive(Default)]
 pub(super) struct BreachCheck {
@@ -11,18 +11,9 @@ pub(super) struct BreachCheck {
 }
 
 impl BreachCheck {
-    pub(super) fn show(&mut self, ui: &mut egui::Ui, password: &str) {
+    pub(super) fn show(&mut self, ui: &mut egui::Ui) {
         self.poll();
-        ui.horizontal_wrapped(|ui| {
-            if ui
-                .add_enabled(!self.is_pending(), egui::Button::new("Check breaches"))
-                .clicked()
-            {
-                self.start(password, ui.ctx());
-            }
-            ui.label(self.message());
-        });
-        ui.small("Optional HTTPS lookup. Only five characters of the password hash are sent.");
+        ui.label(self.message());
     }
 
     pub(super) fn status(&self) -> BreachStatus {
@@ -33,15 +24,14 @@ impl BreachCheck {
         self.pending.is_some()
     }
 
-    fn start(&mut self, password: &str, context: &egui::Context) {
+    pub(super) fn start(&mut self, query: BreachQuery, context: &egui::Context) {
         self.status = BreachStatus::Skipped;
         let (sender, receiver) = mpsc::channel();
-        let password = password.to_owned();
         let context = context.clone();
         let worker = thread::Builder::new()
             .name("breach-lookup".into())
             .spawn(move || {
-                let _ = sender.send(check_breaches(&password, true));
+                let _ = sender.send(query.lookup());
                 context.request_repaint();
             });
         if worker.is_ok() {

@@ -1,5 +1,7 @@
 use std::ops::Range;
 
+use zeroize::Zeroizing;
+
 const COMMON_WORDS: &[&str] = &[
     "password",
     "passwd",
@@ -25,17 +27,23 @@ const COMMON_WORDS: &[&str] = &[
 ];
 
 pub struct PatternInput {
-    pub(crate) chars: Vec<char>,
-    lowercase: String,
-    lowercase_offsets: Vec<usize>,
+    pub(crate) chars: Zeroizing<Vec<char>>,
+    lowercase: Zeroizing<String>,
+    lowercase_offsets: Zeroizing<Vec<usize>>,
 }
 
 impl PatternInput {
     pub fn new(password: &str) -> Self {
-        let chars: Vec<char> = password.chars().collect();
-        let mut lowercase = String::with_capacity(password.len());
-        let mut lowercase_offsets = Vec::with_capacity(chars.len() + 1);
-        for &character in &chars {
+        let mut chars = Zeroizing::new(Vec::with_capacity(password.chars().count()));
+        chars.extend(password.chars());
+        let lowercase_bytes = chars
+            .iter()
+            .flat_map(|character| character.to_lowercase())
+            .map(char::len_utf8)
+            .sum();
+        let mut lowercase = Zeroizing::new(String::with_capacity(lowercase_bytes));
+        let mut lowercase_offsets = Zeroizing::new(Vec::with_capacity(chars.len() + 1));
+        for &character in chars.iter() {
             lowercase_offsets.push(lowercase.len());
             lowercase.extend(character.to_lowercase());
         }
@@ -271,7 +279,8 @@ pub fn detect_repeated_patterns(input: &PatternInput, record: &mut dyn FnMut(Ran
 
 // Detect common words obscured by predictable substitutions.
 pub fn detect_leetspeak(input: &PatternInput, record: &mut dyn FnMut(Range<usize>)) {
-    let normalized: String = input.lowercase.chars().map(leet_character).collect();
+    let mut normalized = Zeroizing::new(String::with_capacity(input.lowercase.len()));
+    normalized.extend(input.lowercase.chars().map(leet_character));
     for word in COMMON_WORDS {
         input.record_text_matches(word, Some(&normalized), record);
     }

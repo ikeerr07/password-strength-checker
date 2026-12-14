@@ -1,6 +1,6 @@
 # Password Strength Checker
 
-CLI en Rust para evaluar longitud, variedad de caracteres y patrones predecibles. El análisis habitual funciona sin conexión. La comprobación de filtraciones es opcional y requiere conexión a Internet. La CLI mantiene oculta la contraseña durante la entrada y no la guarda. Cargo descarga las dependencias en la primera compilación. No se garantiza el borrado de copias de la contraseña en memoria.
+Herramienta en Rust para evaluar longitud, variedad de caracteres y patrones predecibles. El análisis habitual funciona sin conexión. La comprobación de filtraciones es opcional y requiere conexión a Internet. La CLI mantiene oculta la contraseña durante la entrada. Cargo descarga las dependencias en la primera compilación.
 
 ## Ejecutar
 
@@ -23,8 +23,8 @@ cargo run
 
 La ventana requiere una sesión gráfica con X11 (o XWayland) y OpenGL. Los diálogos de archivos usan un portal XDG con selector de archivos o Zenity.
 
-- **Analyze** abre el evaluador. Escribe una contraseña y pulsa Enter o **Analyze**. El campo empieza oculto y **Show password** alterna la visibilidad. **Check breaches** inicia la consulta de filtraciones solo cuando la seleccionas.
-- **Generate** permite elegir entre 16 y 256 caracteres, con 24 por defecto, y decidir si se incluyen símbolos. Pulsa **Generate password** y usa **Copy password** para copiar el resultado.
+- **Analyze** abre el evaluador. Escribe una contraseña y pulsa Enter o **Analyze**. El campo empieza oculto y **Show password** alterna la visibilidad. **Analyze & check breaches** analiza y activa la consulta de filtraciones. La ventana vacía la contraseña y los campos personales al terminar el análisis local.
+- **Generate** permite elegir entre 16 y 256 caracteres, con 24 por defecto, y decidir si se incluyen símbolos. Pulsa **Generate password** y usa **Copy password** para enviarlo al portapapeles y vaciar el campo generado. También se vacía al cambiar de pestaña.
 
 El análisis y la generación funcionan localmente. Puedes usar Tab para cambiar de control. Si editas la contraseña analizada, el resultado y cualquier consulta de filtraciones anterior quedan descartados.
 
@@ -35,7 +35,7 @@ cargo run -p password-strength-checker -- --check-breaches
 cargo run -p password-strength-checker -- --help
 ```
 
-En la ventana, analiza la contraseña y pulsa **Check breaches**. En la CLI, la consulta se realiza después de introducir la contraseña cuando activas el indicador. La aplicación calcula el hash SHA-1 en memoria y envía a Pwned Passwords únicamente sus cinco primeros caracteres hexadecimales por HTTPS. Solicita relleno en la respuesta y compara el sufijo localmente. [Documentación de Pwned Passwords](https://haveibeenpwned.com/API/v3#PwnedPasswords)
+En la ventana, introduce la contraseña y pulsa **Analyze & check breaches**. En la CLI, la consulta se realiza después de introducir la contraseña cuando activas el indicador. La aplicación calcula el hash SHA-1 en memoria y envía a Pwned Passwords únicamente sus cinco primeros caracteres hexadecimales por HTTPS. Solicita relleno en la respuesta y compara el sufijo localmente. [Documentación de Pwned Passwords](https://haveibeenpwned.com/API/v3#PwnedPasswords)
 
 El informe indica si la contraseña aparece en el conjunto consultado, si no hay coincidencias, si la consulta falló o si se omitió. Una coincidencia muestra una advertencia y recomienda cambiar la contraseña donde se utilice. La puntuación local se presenta también cuando la consulta falla o agota su tiempo de espera de cinco segundos. Una búsqueda sin coincidencias solo informa sobre el conjunto consultado.
 
@@ -139,6 +139,17 @@ password-audit:
 ```
 
 Los ejemplos en ambos servicios usan únicamente entradas ficticias. [Sintaxis de GitHub Actions](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax) · [Sintaxis de GitLab CI](https://docs.gitlab.com/ci/yaml/)
+
+## Protección en memoria
+
+- La terminal y la ventana usan `secrecy::SecretBox<String>` para la contraseña, los datos personales y las contraseñas generadas. Acceder al texto requiere `ExposeSecret` o `ExposeSecretMut`.
+- El motor toma prestada la contraseña. Las representaciones temporales de patrones, datos personales y entropía, la entrada de `audit` y los bytes aleatorios del generador se sobrescriben con `zeroize` al descartarse. Las fechas personales se comparan directamente, sin crear cadenas con cada variante.
+- Una consulta de filtraciones se prepara antes de descartar la contraseña. El hash binario SHA-1 se borra al separar el prefijo y el sufijo, y ambos fragmentos se limpian al finalizar la consulta. El hilo de red recibe esos fragmentos protegidos. En la ventana, después del análisis local quedan el informe y, si solicitaste la consulta, sus datos temporales hasta que termine.
+- Los controles de texto oculto de la ventana entregan al historial y al diseño del editor solo la máscara. Las acciones explícitas de mostrar y copiar una contraseña entregan texto al sistema gráfico o al portapapeles.
+
+La limpieza abarca los buffers controlados por la aplicación. La terminal, los eventos de la interfaz, el portapapeles, las bibliotecas externas, las copias temporales del compilador, la memoria de intercambio y los volcados pueden tener sus propias copias. [zeroize](https://docs.rs/zeroize/latest/zeroize/) · [secrecy](https://docs.rs/secrecy/latest/secrecy/)
+
+Si usas el SDK, `evaluate(&str)` toma prestada la entrada. Protege y limpia los buffers que controles antes y después de llamar al motor. Las cadenas de JavaScript y las copias del puente WebAssembly quedan fuera de esta limpieza. Los campos de `PersonalInfo` y el resultado de `generate` usan `secrecy::SecretBox<String>`. Puedes crear un campo desde un `String` con `Box::new(texto).into()`; para acceder a una contraseña generada, importa `secrecy::ExposeSecret`.
 
 ## Arquitectura
 

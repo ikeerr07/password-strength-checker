@@ -1,14 +1,19 @@
 mod breach_check;
 mod export_form;
 mod generator_form;
+mod masked_input;
 
 use std::path::PathBuf;
 
 use eframe::egui;
 use password_strength_checker::{
-    evaluate_with_personal_info, PasswordAnalysis, PasswordPolicy, PersonalInfo, PolicyResult,
-    SecurityStatus,
+    evaluate_with_personal_info, BreachQuery, PasswordAnalysis, PasswordPolicy, PersonalInfo,
+    PolicyResult, SecurityStatus,
 };
+
+use secrecy::{ExposeSecret, SecretBox};
+
+use masked_input::MaskedInput;
 
 const WINDOW_TITLE: &str = "Password Strength Checker";
 
@@ -46,7 +51,7 @@ struct LoadedPolicy {
 #[derive(Default)]
 struct PasswordApp {
     tab: Tab,
-    password: String,
+    password: SecretBox<String>,
     show_password: bool,
     analysis: Option<PasswordAnalysis>,
     personal_info: PersonalInfo,
@@ -76,8 +81,14 @@ impl PasswordApp {
                     ui.selectable_value(&mut self.tab, Tab::Analyze, "Analyze");
                     ui.selectable_value(&mut self.tab, Tab::Generate, "Generate");
                 });
-                if previous_tab != self.tab && self.tab == Tab::Analyze {
-                    self.initial_focus_set = false;
+                if previous_tab != self.tab {
+                    match self.tab {
+                        Tab::Analyze => {
+                            self.initial_focus_set = false;
+                            self.generator_form.clear();
+                        }
+                        Tab::Generate => self.clear_inputs(),
+                    }
                 }
                 ui.separator();
                 ui.add_space(10.0);
@@ -103,13 +114,7 @@ impl PasswordApp {
                 .policy
                 .as_ref()
                 .map(|loaded| loaded.policy.evaluate(analysis));
-            show_analysis(
-                ui,
-                analysis,
-                policy.as_ref(),
-                &mut self.breach_check,
-                &self.password,
-            );
+            show_analysis(ui, analysis, policy.as_ref(), &mut self.breach_check);
             ui.add_space(12.0);
             ui.add_enabled_ui(!self.breach_check.is_pending(), |ui| {
                 self.export_form.show(
@@ -120,7 +125,7 @@ impl PasswordApp {
                     parent,
                 );
             });
-        } else if self.password.is_empty() {
+        } else if self.password.expose_secret().is_empty() {
             ui.label("Enter a password to see its estimated strength.");
         } else {
             ui.label("Select Analyze or press Enter to see the result.");
@@ -129,11 +134,12 @@ impl PasswordApp {
 
     fn show_password_input(&mut self, ui: &mut egui::Ui) {
         let label = ui.label(egui::RichText::new("Password").strong());
+        let mut input = MaskedInput::new(&mut self.password);
         let field = ui
             .add_sized(
                 [ui.available_width(), 38.0],
-                egui::TextEdit::singleline(&mut self.password)
-                    .password(!self.show_password)
+                egui::TextEdit::singleline(&mut input)
+                    .password(true)
                     .font(egui::TextStyle::Monospace)
                     .hint_text("Enter a password")
                     .margin(egui::Margin::symmetric(10, 8)),
@@ -144,34 +150,57 @@ impl PasswordApp {
             field.request_focus();
             self.initial_focus_set = true;
         }
-        if field.changed() {
+        if input.edited {
             self.analysis = None;
             self.breach_check = breach_check::BreachCheck::default();
         }
         let enter = field.lost_focus() && ui.input(|input| input.key_pressed(egui::Key::Enter));
-
         if enter {
             field.request_focus();
         }
 
         ui.add_space(8.0);
-        ui.horizontal(|ui| {
-            if ui
-                .checkbox(&mut self.show_password, "Show password")
-                .changed()
-            {
-                ui.ctx().request_repaint();
-            }
-            let analyze = ui.add_enabled(!self.password.is_empty(), egui::Button::new("Analyze"));
-            if !self.password.is_empty() && (analyze.clicked() || enter) {
-                self.export_form.clear_feedback();
-                self.analysis = Some(evaluate_with_personal_info(
-                    &self.password,
-                    &self.personal_info,
-                ));
+        ui.horizontal_wrapped(|ui| {
+            ui.checkbox(&mut self.show_password, "Show password");
+            let has_input = !self.password.expose_secret().is_empty();
+            let analyze = ui.add_enabled(has_input, egui::Button::new("Analyze"));
+            let check = ui
+                .add_enabled(has_input, egui::Button::new("Analyze & check breaches"))
+                .on_hover_text(
+                    "Optional HTTPS lookup. Only five characters of the password hash are sent.",
+                );
+            if has_input && (analyze.clicked() || check.clicked() || enter) {
+                self.analyze(check.clicked(), ui.ctx());
             }
         });
+        if self.show_password && !self.password.expose_secret().is_empty() {
+            ui.add(
+                egui::Label::new(egui::RichText::new(self.password.expose_secret()).monospace())
+                    .selectable(false),
+            );
+        }
     }
+
+    fn clear_inputs(&mut self) {
+        self.password = SecretBox::default();
+        self.personal_info = PersonalInfo::default();
+        self.show_password = false;
+    }
+
+    fn analyze(&mut self, check_breaches: bool, context: &egui::Context) {
+        let password = self.password.expose_secret();
+        let analysis = evaluate_with_personal_info(password, &self.personal_info);
+        let query = check_breaches.then(|| BreachQuery::new(password));
+        self.clear_inputs();
+
+        self.export_form.clear_feedback();
+        self.analysis = Some(analysis);
+        self.breach_check = breach_check::BreachCheck::default();
+        if let Some(query) = query {
+            self.breach_check.start(query, context);
+        }
+    }
+
     fn show_personal_info_inputs(&mut self, ui: &mut egui::Ui) {
         ui.collapsing("Personal information (optional)", |ui| {
             for (name, value) in [
@@ -184,10 +213,10 @@ impl PasswordApp {
                 ("Email address", &mut self.personal_info.email),
             ] {
                 let label = ui.label(name);
-                let field = ui
-                    .add(egui::TextEdit::singleline(value).password(true))
+                let mut input = MaskedInput::new(value);
+                ui.add(egui::TextEdit::singleline(&mut input).password(true))
                     .labelled_by(label.id);
-                if field.changed() {
+                if input.edited {
                     self.analysis = None;
                 }
             }
@@ -256,7 +285,6 @@ fn show_analysis(
     analysis: &PasswordAnalysis,
     policy: Option<&PolicyResult>,
     breach_check: &mut breach_check::BreachCheck,
-    password: &str,
 ) {
     let color = match analysis.security.status {
         SecurityStatus::VeryWeak => egui::Color32::from_rgb(239, 119, 124),
@@ -281,7 +309,7 @@ fn show_analysis(
         ui.label(policy.to_string());
         ui.add_space(12.0);
     }
-    breach_check.show(ui, password);
+    breach_check.show(ui);
     ui.add_space(12.0);
     ui.label(egui::RichText::new("Entropy Analysis").strong());
     ui.monospace(analysis.entropy.to_string());
@@ -358,7 +386,8 @@ mod tests {
 
         let password = "Password1234!";
         let masked = frame(&mut app, &context, vec![Event::Text(password.to_owned())]);
-        assert_eq!(app.password, password);
+        assert_eq!(app.password.expose_secret(), password);
+        app.personal_info.name = Box::new(String::from("FictionalName")).into();
         assert!(masked.iter().all(|text| !text.contains(password)));
 
         let result = frame(&mut app, &context, key(Key::Enter));
@@ -374,6 +403,8 @@ mod tests {
             assert!(result.iter().any(|text| text.ends_with(rule.label)));
         }
         assert!(result.iter().all(|text| !text.contains(password)));
+        assert!(app.password.expose_secret().is_empty());
+        assert!(app.personal_info.name.expose_secret().is_empty());
 
         let edited = frame(&mut app, &context, vec![Event::Text("x".to_owned())]);
         assert!(app.analysis.is_none());
@@ -389,7 +420,6 @@ mod tests {
         let path = directory.path().join("team-policy.toml");
         std::fs::write(&path, "[password_policy]\nmin_uppercase = 1").unwrap();
         let mut app = PasswordApp {
-            password: password.to_owned(),
             analysis: Some(analysis),
             ..Default::default()
         };

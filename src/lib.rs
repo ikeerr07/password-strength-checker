@@ -35,7 +35,7 @@ mod wasm;
 
 pub use breach_status::BreachStatus;
 #[cfg(feature = "breach-check")]
-pub use breaches::check_breaches;
+pub use breaches::{check_breaches, BreachQuery};
 pub use complexity::{CharFlags, CharacterCounts, ComplexityResult, ComplexityStatus};
 pub use entropy::EntropyAnalysis;
 #[cfg(feature = "generate")]

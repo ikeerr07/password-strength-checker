@@ -149,7 +149,7 @@ mod tests {
     fn renders_all_formats_without_retaining_password_or_personal_details() {
         let password = "FicticioSecreto7!1234";
         let info = PersonalInfo {
-            name: "Ficticio".into(),
+            name: Box::new(String::from("Ficticio")).into(),
             ..Default::default()
         };
         let analysis = evaluate_with_personal_info(password, &info);
@@ -167,7 +167,7 @@ mod tests {
             let text = String::from_utf8_lossy(&output);
             for secret in [
                 password,
-                info.name.as_str(),
+                secrecy::ExposeSecret::expose_secret(&info.name).as_str(),
                 "34536",
                 "345360E33103CEE1B581EC3A38092163A4D2194E",
             ] {

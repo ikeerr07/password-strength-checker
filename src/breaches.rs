@@ -1,7 +1,7 @@
 use crate::BreachStatus;
 use sha1::{Digest, Sha1};
-use std::fmt::Write;
 use std::time::Duration;
+use zeroize::{Zeroize, Zeroizing};
 
 const RANGE_URL: &str = "https://api.pwnedpasswords.com/range";
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(5);
@@ -9,29 +9,48 @@ const MAX_RESPONSE_BYTES: u64 = 128 * 1024;
 const PREFIX_LENGTH: usize = 5;
 const SUFFIX_LENGTH: usize = 35;
 
-pub fn check_breaches(password: &str, enabled: bool) -> BreachStatus {
-    check_with(password, enabled, fetch_range)
+/// A prepared lookup holds only the protected hash fragments required by the range API.
+/// The caller can erase the password before running the network request.
+pub struct BreachQuery {
+    prefix: Zeroizing<String>,
+    suffix: Zeroizing<String>,
 }
 
-fn check_with(
-    password: &str,
-    enabled: bool,
-    fetch: impl FnOnce(&str) -> Option<String>,
-) -> BreachStatus {
-    if !enabled {
-        return BreachStatus::Skipped;
+impl BreachQuery {
+    pub fn new(password: &str) -> Self {
+        const HEX: &[u8; 16] = b"0123456789ABCDEF";
+        let mut digest = Sha1::digest(password.as_bytes());
+        let mut hex = digest
+            .iter()
+            .flat_map(|&byte| [HEX[usize::from(byte >> 4)], HEX[usize::from(byte & 15)]])
+            .map(char::from);
+        let mut prefix = Zeroizing::new(String::with_capacity(PREFIX_LENGTH));
+        let mut suffix = Zeroizing::new(String::with_capacity(SUFFIX_LENGTH));
+        prefix.extend(hex.by_ref().take(PREFIX_LENGTH));
+        suffix.extend(hex);
+        digest.as_mut_slice().zeroize();
+        Self { prefix, suffix }
     }
 
-    // Pwned Passwords uses SHA-1 for range lookups.
-    let mut hash = String::with_capacity(PREFIX_LENGTH + SUFFIX_LENGTH);
-    for byte in Sha1::digest(password.as_bytes()) {
-        write!(&mut hash, "{byte:02X}").expect("writing to a String cannot fail");
+    pub fn lookup(self) -> BreachStatus {
+        self.lookup_with(fetch_range)
     }
-    let (prefix, suffix) = hash.split_at(PREFIX_LENGTH);
-    match fetch(prefix).and_then(|body| has_match(&body, suffix)) {
-        Some(true) => BreachStatus::Found,
-        Some(false) => BreachStatus::NoMatch,
-        None => BreachStatus::Unavailable,
+
+    fn lookup_with(self, fetch: impl FnOnce(&str) -> Option<String>) -> BreachStatus {
+        let response = fetch(&self.prefix).map(Zeroizing::new);
+        match response.and_then(|body| has_match(&body, &self.suffix)) {
+            Some(true) => BreachStatus::Found,
+            Some(false) => BreachStatus::NoMatch,
+            None => BreachStatus::Unavailable,
+        }
+    }
+}
+
+pub fn check_breaches(password: &str, enabled: bool) -> BreachStatus {
+    if enabled {
+        BreachQuery::new(password).lookup()
+    } else {
+        BreachStatus::Skipped
     }
 }
 
@@ -89,7 +108,7 @@ mod tests {
 
     #[test]
     fn sends_only_the_prefix_of_the_exact_password_and_finds_a_match() {
-        let status = check_with(PASSWORD, true, |prefix| {
+        let status = BreachQuery::new(PASSWORD).lookup_with(|prefix| {
             assert_eq!(prefix, PREFIX);
             Some(format!(
                 "{OTHER_SUFFIX}:3\r\n{}:42\r\n",
@@ -100,12 +119,25 @@ mod tests {
     }
 
     #[test]
+    fn prepared_lookup_works_after_the_input_is_dropped() {
+        let query = {
+            let password = secrecy::SecretBox::new(Box::new(PASSWORD.to_owned()));
+            BreachQuery::new(secrecy::ExposeSecret::expose_secret(&password))
+        };
+        let status = query.lookup_with(|prefix| {
+            assert_eq!(prefix, PREFIX);
+            Some(format!("{SUFFIX}:1\r\n"))
+        });
+        assert_eq!(status, BreachStatus::Found);
+    }
+
+    #[test]
     fn ignores_padding_and_unrelated_suffixes() {
         for body in [
             format!("{OTHER_SUFFIX}:1\r\n"),
             format!("{SUFFIX}:0\r\n{OTHER_SUFFIX}:1\r\n"),
         ] {
-            let status = check_with(PASSWORD, true, |_| Some(body));
+            let status = BreachQuery::new(PASSWORD).lookup_with(|_| Some(body));
             assert_eq!(status, BreachStatus::NoMatch);
         }
     }
@@ -113,7 +145,7 @@ mod tests {
     #[test]
     fn reports_transport_failure_as_unavailable() {
         assert_eq!(
-            check_with(PASSWORD, true, |_| None),
+            BreachQuery::new(PASSWORD).lookup_with(|_| None),
             BreachStatus::Unavailable
         );
     }
@@ -128,14 +160,14 @@ mod tests {
             format!("{SUFFIX}:1\r\ninvalid\r\n"),
             format!("G{}:3", &SUFFIX[1..]),
         ] {
-            let status = check_with(PASSWORD, true, |_| Some(body));
+            let status = BreachQuery::new(PASSWORD).lookup_with(|_| Some(body));
             assert_eq!(status, BreachStatus::Unavailable);
         }
     }
 
     #[test]
     fn disabled_check_never_calls_transport() {
-        let status = check_with(PASSWORD, false, |_| panic!("unexpected network request"));
+        let status = check_breaches(PASSWORD, false);
         assert_eq!(status, BreachStatus::Skipped);
     }
 }

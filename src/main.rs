@@ -1,4 +1,5 @@
 use rpassword::{prompt_password, read_password};
+use secrecy::{ExposeSecret, SecretBox};
 use std::ffi::OsString;
 use std::io::{self, Write};
 use std::path::PathBuf;
@@ -8,8 +9,8 @@ mod audit;
 mod report;
 
 use password_strength_checker::{
-    check_breaches, evaluate, evaluate_with_personal_info, generate, AuditReport, ExportFormat,
-    GenerateOptions, PersonalInfo, LENGTH_RANGE,
+    evaluate, evaluate_with_personal_info, generate, AuditReport, BreachQuery, BreachStatus,
+    ExportFormat, GenerateOptions, PersonalInfo, LENGTH_RANGE,
 };
 use report::{report, report_breaches};
 
@@ -129,7 +130,7 @@ fn main() -> ExitCode {
         Ok(Command::Analyze(options)) => analyze(options),
         Ok(Command::Generate(options)) => match generate(options) {
             Ok(password) => {
-                if writeln!(io::stdout().lock(), "{password}").is_err() {
+                if writeln!(io::stdout().lock(), "{}", password.expose_secret()).is_err() {
                     eprintln!("Could not write the generated password.");
                     return ExitCode::FAILURE;
                 }
@@ -173,24 +174,30 @@ fn analyze(options: AnalyzeOptions) -> ExitCode {
     }
     match read_password() {
         Ok(password) => {
+            let password = SecretBox::new(Box::new(password));
             let analysis = if options.personal_info {
                 match read_personal_info() {
-                    Ok(info) => evaluate_with_personal_info(&password, &info),
+                    Ok(info) => evaluate_with_personal_info(password.expose_secret(), &info),
                     Err(_) => {
                         eprintln!("Could not read the optional personal details.");
                         return ExitCode::FAILURE;
                     }
                 }
             } else {
-                evaluate(&password)
+                evaluate(password.expose_secret())
             };
+            let query = options
+                .check_breaches
+                .then(|| BreachQuery::new(password.expose_secret()));
+            drop(password);
+
             report(&analysis);
             let policy_result = policy.as_ref().map(|policy| policy.evaluate(&analysis));
             if let Some(policy_result) = &policy_result {
                 println!("\n========== SECURITY POLICY ==========\n");
                 println!("{policy_result}");
             }
-            let breach = check_breaches(&password, options.check_breaches);
+            let breach = query.map_or(BreachStatus::Skipped, BreachQuery::lookup);
             report_breaches(breach);
             if let (Some(format), Some(path)) = (options.export_format, options.output_path) {
                 let report = AuditReport::new(&analysis, breach, policy_result.as_ref());
@@ -212,10 +219,10 @@ fn analyze(options: AnalyzeOptions) -> ExitCode {
 fn read_personal_info() -> io::Result<PersonalInfo> {
     println!("Optional personal details. Press Enter to skip any field.");
     Ok(PersonalInfo {
-        name: prompt_password("Name and surnames: ")?,
-        birth_date: prompt_password("Birth date (YYYY-MM-DD or DD-MM-YYYY): ")?,
-        username: prompt_password("Username: ")?,
-        email: prompt_password("Email address: ")?,
+        name: Box::new(prompt_password("Name and surnames: ")?).into(),
+        birth_date: Box::new(prompt_password("Birth date (YYYY-MM-DD or DD-MM-YYYY): ")?).into(),
+        username: Box::new(prompt_password("Username: ")?).into(),
+        email: Box::new(prompt_password("Email address: ")?).into(),
     })
 }
 
