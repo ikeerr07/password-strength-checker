@@ -5,6 +5,7 @@ use crate::patterns::{patterns, PatternResult};
 use crate::personal_info::{detect, PersonalInfo, PersonalInfoResult};
 use crate::scoring::{scoring, SecurityResult};
 
+/// Structured output from the local evaluator. Contains no password text.
 pub struct PasswordAnalysis {
     pub length: LengthResult,
     pub complexity: ComplexityResult,
@@ -14,6 +15,7 @@ pub struct PasswordAnalysis {
     pub personal_info: PersonalInfoResult,
 }
 
+/// Analyze a password locally and return the results without printing them.
 pub fn evaluate(password: &str) -> PasswordAnalysis {
     evaluate_with_result(password, PersonalInfoResult::Skipped)
 }
