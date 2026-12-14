@@ -61,8 +61,7 @@ pub fn scoring(
     recommendations.push(
         "Use a unique password for every account; a password manager can generate random ones.",
     );
-    recommendations
-        .push("Enable MFA where available. This tool does not check breached passwords.");
+    recommendations.push("Enable MFA where available.");
     SecurityResult {
         score,
         status,

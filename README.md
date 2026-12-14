@@ -1,10 +1,10 @@
 # Password Strength Checker
 
-CLI local en Rust para evaluar longitud, variedad de caracteres y patrones predecibles. No requiere red para analizar contraseñas y no imprime ni guarda la contraseña. Cargo necesita obtener `rpassword` para compilar por primera vez. No se garantiza el borrado de copias de la contraseña en memoria; no usar como sustituto de un gestor de contraseñas.
+CLI en Rust para evaluar longitud, variedad de caracteres y patrones predecibles. El análisis habitual funciona sin conexión. La comprobación de filtraciones es opcional y requiere conexión a Internet. La CLI mantiene oculta la contraseña durante la entrada y no la guarda. Cargo descarga las dependencias en la primera compilación. No se garantiza el borrado de copias de la contraseña en memoria.
 
 ## Ejecutar
 
-Requisitos: Rust estable moderno (1.70 o posterior; la dependencia puede requerir una versión superior) y Cargo.
+Requisitos de compilación: Rust 1.85 o posterior, Cargo y un compilador de C para la dependencia de TLS.
 
 ```bash
 cargo run
@@ -15,9 +15,21 @@ cargo clippy --all-targets
 
 Para generar un binario optimizado: `cargo build --release`.
 
+## Comprobar filtraciones
+
+```bash
+cargo run -- --check-breaches
+cargo run -- --help
+```
+
+La consulta se realiza una vez, después de introducir la contraseña. La aplicación calcula el hash SHA-1 en memoria y envía a Pwned Passwords únicamente sus cinco primeros caracteres hexadecimales por HTTPS. Solicita relleno en la respuesta y compara el sufijo localmente. [Documentación de Pwned Passwords](https://haveibeenpwned.com/API/v3#PwnedPasswords)
+
+El informe indica si la contraseña aparece en el conjunto consultado, si no hay coincidencias, si la consulta falló o si se omitió. Una coincidencia muestra una advertencia y recomienda cambiar la contraseña donde se utilice. La puntuación local se presenta también cuando la consulta falla o agota su tiempo de espera de cinco segundos. Una búsqueda sin coincidencias solo informa sobre el conjunto consultado.
+
 ## Arquitectura
 
-- `main.rs`: entrada oculta, gestión de errores y presentación del resultado.
+- `main.rs`: opciones de la CLI, entrada oculta y coordinación del informe.
+- `breaches.rs`: consulta opcional y comparación local con las respuestas de Pwned Passwords.
 - `password_check.rs`: `evaluate(&str)` devuelve el análisis completo como datos.
 - `length.rs`: longitud por valores escalares Unicode; 0–7, 8–14, 15–19, 20+.
 - `complexity.rs`: cuatro categorías, puntuación de 0 a 4; letras y números Unicode, puntuación ASCII.
@@ -45,8 +57,8 @@ Estas reglas son heurísticas: un año aparente puede formar parte de un número
 
 Longitud: 4 puntos por carácter hasta 80. Variedad: 5 puntos por categoría hasta 20. Se descuentan 10–30 puntos por cada tipo de patrón. Se aplican límites conservadores para contraseñas cortas, palabras comunes, leetspeak y otros patrones. Los rangos 0–19, 20–39, 40–59, 60–79 y 80–100 corresponden a VeryWeak, Weak, Moderate, Strong y VeryStrong.
 
-La puntuación es una regla de este proyecto, no una estimación de entropía, tiempo de crackeo ni certificación de seguridad. La variedad de caracteres no es un requisito obligatorio. No hay consulta de bases de contraseñas filtradas. Se recomienda usar contraseñas únicas generadas aleatoriamente y MFA.
+La puntuación es una regla de este proyecto, no una estimación de entropía, tiempo de crackeo ni certificación de seguridad. La variedad de caracteres no es un requisito obligatorio. El resultado de la comprobación de filtraciones se muestra por separado. Se recomienda usar contraseñas únicas generadas aleatoriamente y MFA.
 
 ## Pruebas
 
-Los tests unitarios comprueban los límites de longitud, las categorías de complejidad, los ocho detectores y las puntuaciones de la evaluación completa. Usa contraseñas ficticias para las pruebas. `Cargo.lock` fija las versiones de las dependencias.
+Los tests unitarios comprueban los límites de longitud, las categorías de complejidad, los ocho detectores y las puntuaciones de la evaluación completa. La comprobación de filtraciones se prueba con respuestas simuladas y contraseñas ficticias, sin acceso a la red. `Cargo.lock` fija las versiones de las dependencias.
