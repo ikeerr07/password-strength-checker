@@ -85,7 +85,7 @@ En la ventana, abre **Security policy (optional)**, pulsa **Open policy…** y e
 cargo run -p password-strength-checker -- --policy policy.toml --personal-info
 ```
 
-La tabla `[password_policy]` es obligatoria. Los mínimos omitidos valen 0 y aceptan enteros entre 0 y 65535. Los permisos omitidos valen `true`. La longitud cuenta valores escalares Unicode. Las letras mayúsculas y minúsculas y los caracteres numéricos se cuentan según Unicode. Los símbolos se cuentan como signos de puntuación ASCII. La regla de contraseñas comunes usa el diccionario local, incluidas las coincidencias leetspeak.
+La tabla `[password_policy]` es obligatoria. Los mínimos omitidos valen 0 y aceptan enteros entre 0 y 65535. Los permisos omitidos valen `true`. La longitud cuenta valores escalares Unicode. Las letras mayúsculas y minúsculas y los caracteres numéricos se cuentan según Unicode. Los símbolos se cuentan como signos de puntuación ASCII. La regla de contraseñas comunes usa la lista local de contraseñas filtradas, incluidas las coincidencias leetspeak. Las palabras de diccionario y los nombres bajan la puntuación, pero no incumplen esta regla.
 
 El informe muestra `PASSED`, `FAILED` o `INCOMPLETE` junto a la puntuación habitual. Si la comprobación personal es obligatoria pero se omitió, el informe indica el requisito pendiente. Cuando también hay un incumplimiento confirmado, el estado es `FAILED` y se muestran ambos hallazgos.
 
@@ -160,10 +160,11 @@ Si usas el SDK, `evaluate(&str)` toma prestada la entrada. Protege y limpia los 
 - `password_check.rs`: `evaluate(&str)` devuelve el análisis completo como datos.
 - `length.rs`: longitud por valores escalares Unicode; 0–7, 8–14, 15–19, 20+.
 - `complexity.rs`: cuatro categorías, puntuación de 0 a 4; letras y números Unicode, puntuación ASCII.
+- `dictionaries.rs`: carga de los diccionarios ordenados de `data/` y consulta del rango de cada palabra.
 - `entropy.rs`: estimación en bits a partir del alfabeto inferido y entropía ajustada según el modelo de intentos.
 - `guesses.rs`: modelo de intentos; coste de cada patrón y elección de la descomposición más barata.
-- `patterns.rs`: catálogo de detectores con sus etiquetas y recomendaciones, cobertura conjunta y coste mínimo en intentos.
-- `patterns_helper.rs`: ocho detectores con el coste en intentos de cada coincidencia, sus pruebas y las representaciones compartidas de la contraseña.
+- `patterns.rs`: catálogo de detectores con sus etiquetas y recomendaciones; informa de los patrones que usa la descomposición más barata y de su cobertura.
+- `patterns_helper.rs`: diez detectores con el coste en intentos de cada coincidencia, sus pruebas y las representaciones compartidas de la contraseña (minúsculas, leetspeak, al revés y sin tildes).
 - `scoring.rs`: puntuación a partir de la entropía ajustada y recomendaciones.
 - `report.rs`: informe de terminal sin contraseña ni fragmentos de esta.
 - `export.rs` y `reporting/`: datos permitidos del informe y exportadores.
@@ -177,12 +178,14 @@ Si usas el SDK, `evaluate(&str)` toma prestada la entrada. Protege y limpia los 
 | Alphabetic | 4+ letras ASCII consecutivas, ignorando mayúsculas | Inicios posibles (4 si empieza en a o z; si no, 26) × longitud, ×2 si es descendente, × variantes de mayúsculas |
 | RepeatedChar | 4+ caracteres iguales consecutivos | Coste del carácter × número de copias |
 | KeyboardPatterns | 4+ caracteres de rutas de teclado predefinidas, en ambos sentidos | (longitud − 1) × 94 teclas × 4,6 vecinas, × variantes de mayúsculas |
-| Common | Coincidencia parcial con un pequeño diccionario integrado | Posición en el diccionario × variantes de mayúsculas |
-| Dates | Posibles años 1900–2099 o fechas válidas YYYYMMDD/DDMMYYYY con o sin separadores - / . | Año: distancia a 2026 (mínimo 20). Fecha: año × 365, ×4 con separadores |
-| RepeatedPatt | Dos o más copias adyacentes de un bloque de 2–8 caracteres no todos iguales | Coste del bloque según el propio modelo × número de copias |
-| Leetspeak | Palabras del diccionario tras sustituciones predefinidas | Como Common, × variantes de las sustituciones |
+| Common | Contraseñas filtradas y por defecto (zxcvbn y una lista integrada con términos en español), tal cual o escritas al revés | Posición en la lista × variantes de mayúsculas, ×2 al revés |
+| Dates | Años 1900–2099; fechas válidas YYYYMMDD, DDMMYYYY, DDMMYY y YYMMDD; YYYY-MM-DD, DD-MM-YYYY y DD-MM-YY con separadores - / .; dos dígitos sueltos (1950–2029) justo después de una letra y al final o antes de un símbolo, como en `nombre85!` | Año: distancia a 2026 (mínimo 20). Fecha: año × 365, ×4 con separadores. Los años de dos dígitos 00–49 se leen como 20xx y 50–99 como 19xx |
+| RepeatedPatt | Dos o más copias adyacentes de un bloque de 2–8 caracteres no todos iguales, o un bloque de 4+ caracteres que copia una parte anterior de la contraseña | Adyacentes: coste del bloque según el propio modelo × número de copias. Copia anterior: una opción por posición previa |
+| Leetspeak | Contraseñas filtradas tras sustituciones predefinidas | Como Common, × variantes de las sustituciones |
+| DictionaryWords | Palabras frecuentes en inglés: tal cual, con sustituciones, al revés o con tildes y diéresis en las vocales | Posición en la lista × variantes de mayúsculas y de sustituciones; ×2 al revés o con tildes |
+| Names | Nombres y apellidos de España (INE) y EE. UU. (censo), con las mismas variantes | Como DictionaryWords |
 
-Estas reglas son heurísticas. Un año aparente puede formar parte de un número aleatorio y una palabra común puede aparecer en una frase larga. El informe muestra las categorías detectadas y cuántos caracteres cubren en total. Cada valor escalar Unicode cuenta una vez en la cobertura, aunque coincidan varios patrones en esa posición. El teclado, el diccionario y las sustituciones leetspeak son limitados.
+Estas reglas son heurísticas. Un año aparente puede formar parte de un número aleatorio y una palabra común puede aparecer en una frase larga. Las palabras tienen al menos 4 caracteres y se comparan en minúsculas; los diccionarios incluyen una variante sin tildes ni eñes. El informe muestra solo las categorías que usa la descomposición más barata, es decir, las que bajan la estimación, y cuántos caracteres cubren en total. Una coincidencia que no abarata la estimación no se muestra. Cada valor escalar Unicode cuenta una vez en la cobertura. El teclado, los diccionarios y las sustituciones leetspeak son limitados. Las fuentes y licencias de los diccionarios están en [`data/SOURCES.md`](data/SOURCES.md).
 
 Las variantes de mayúsculas valen 1 si la palabra está en minúsculas y 2 si solo lleva mayúscula la primera o la última letra o si está entera en mayúsculas. En otras mezclas se suman todas las formas de colocar la categoría minoritaria. Las sustituciones leetspeak siguen la misma regla para cada carácter sustituido frente a la letra original.
 
@@ -196,14 +199,16 @@ Ejemplos ficticios
 
 | Entrada de prueba | Bits ajustados | Puntuación | Motivo |
 |---|---:|---:|---|
-| `password` | 0.0 | 0 | Es la primera palabra del diccionario y ocupa toda la contraseña. |
-| `Password123!` | 31.9 | 31 | La palabra con mayúscula inicial cuesta el mínimo; `123!` se adivina por fuerza bruta. |
-| `Password1234567890!` | 24.1 | 24 | La palabra y la fila de números del teclado se adivinan como patrones; solo `!` queda fuera. |
+| `password` | 0.0 | 0 | Es la primera contraseña de la lista y ocupa toda la entrada. |
+| `Password123!` | 16.8 | 16 | `password123` es una contraseña filtrada; la mayúscula inicial solo duplica su coste. |
+| `Password1234567890!` | 17.8 | 17 | `Password` y `1234567890` están entre las contraseñas filtradas; solo `!` queda fuera. |
+| `Barcelona2024!` | 23.3 | 23 | Una contraseña filtrada, un año reciente y un símbolo. |
+| `correcthorsebatterystaple` | 45.5 | 45 | Cuatro palabras frecuentes: una frase de contraseña, pero predecible. |
 | `aBcD!zK9*Xf2!rU8^mQ5` | 112.2 | 100 | La secuencia alfabética abarata cuatro posiciones y el resto es aleatorio. |
 | `aBcDeFgH*Xf2!rU8^mQ5` | 91.0 | 91 | Con la misma longitud, la secuencia ocupa ocho posiciones. |
 | `zK9*Xf2!` | 52.4 | 52 | Sin patrones, la entropía ajustada coincide con la estimada. |
 
-La puntuación es una estimación relativa según las reglas y el diccionario del proyecto. El modelo desconoce el contexto de la contraseña y abarca un conjunto limitado de patrones: una palabra que no está en el diccionario se cuenta como caracteres aleatorios. El resultado de la comprobación de filtraciones se muestra por separado. Se recomienda usar contraseñas únicas generadas aleatoriamente y MFA.
+La puntuación es una estimación relativa según las reglas y el diccionario del proyecto. Su validación frente a zxcvbn está en [`docs/validation.md`](docs/validation.md). El modelo desconoce el contexto de la contraseña y abarca un conjunto limitado de patrones: una palabra que no está en los diccionarios se cuenta como caracteres aleatorios. El resultado de la comprobación de filtraciones se muestra por separado. Se recomienda usar contraseñas únicas generadas aleatoriamente y MFA.
 
 ## Estimación de entropía
 
@@ -213,7 +218,7 @@ La CLI y la ventana muestran esta estimación local junto a la puntuación de 0 
 - **Entropía ajustada**. `log₂` del número mínimo de intentos según el modelo de la sección anterior. Nunca supera la estimada, porque adivinar todos los caracteres por fuerza bruta es una de las divisiones posibles.
 - **Penalización por patrones**. Diferencia entre ambas, después de redondearlas a un decimal. Una entrada vacía muestra `0.0` en los tres valores.
 
-Por ejemplo, la entrada ficticia `Password123!` muestra **78.7 bits** estimados, **46.8 bits** de penalización y **31.9 bits** ajustados. Los costes de cada patrón son aproximaciones. La entropía real depende de cómo se eligió la contraseña, y el resultado del informe no predice un tiempo de descifrado. [NIST SP 800-63B-4, apéndice sobre fortaleza de contraseñas](https://pages.nist.gov/800-63-4/sp800-63b/passwords/)
+Por ejemplo, la entrada ficticia `Password123!` muestra **78.7 bits** estimados, **61.9 bits** de penalización y **16.8 bits** ajustados. Los costes de cada patrón son aproximaciones. La entropía real depende de cómo se eligió la contraseña, y el resultado del informe no predice un tiempo de descifrado. [NIST SP 800-63B-4, apéndice sobre fortaleza de contraseñas](https://pages.nist.gov/800-63-4/sp800-63b/passwords/)
 
 ## Reutilizar el motor
 
@@ -243,7 +248,7 @@ Instala el objetivo de Rust y la versión de `wasm-bindgen-cli` que coincide con
 ```bash
 rustup target add wasm32-unknown-unknown
 cargo install wasm-bindgen-cli --version 0.2.130 --locked
-cargo build --locked -p password-strength-checker --lib --no-default-features --features wasm --target wasm32-unknown-unknown --release
+cargo build --locked -p password-strength-checker --lib --no-default-features --features wasm,dictionaries --target wasm32-unknown-unknown --release
 wasm-bindgen --target web --out-dir target/password-checker-web target/wasm32-unknown-unknown/release/password_strength_checker.wasm
 ```
 
@@ -261,8 +266,10 @@ try {
 }
 ```
 
-El puente ejecuta el mismo evaluador local que usan la CLI y la ventana. Devuelve los resultados del análisis sin incluir la contraseña. [Guía de wasm-bindgen](https://wasm-bindgen.github.io/wasm-bindgen/reference/cli.html)
+El puente ejecuta el mismo evaluador local que usan la CLI y la ventana. Devuelve los resultados del análisis sin incluir la contraseña. Con los diccionarios, el módulo ocupa unos 780 KB (350 KB comprimido con gzip). Sin la opción `dictionaries` ocupa unos 140 KB (50 KB con gzip), pero solo reconoce la lista integrada de contraseñas comunes y puntúa más alto las palabras y nombres. [Guía de wasm-bindgen](https://wasm-bindgen.github.io/wasm-bindgen/reference/cli.html)
 
 ## Pruebas
 
-Los tests unitarios comprueban los límites de longitud, las categorías de complejidad, los ocho detectores, las puntuaciones y la estimación en bits. La comprobación de filtraciones se prueba con respuestas simuladas y contraseñas ficticias, sin acceso a la red. `Cargo.lock` fija las versiones de las dependencias.
+Los tests unitarios comprueban los límites de longitud, las categorías de complejidad, los diez detectores, las puntuaciones y la estimación en bits. Las pruebas que dependen del contenido de los diccionarios solo se ejecutan con la opción `dictionaries`; el workflow también ejecuta la biblioteca sin ella. La comprobación de filtraciones se prueba con respuestas simuladas y contraseñas ficticias, sin acceso a la red.
+
+[`tests/validation.rs`](tests/validation.rs) evalúa un conjunto de 84 contraseñas clasificadas por categorías ([`tests/validation/passwords.tsv`](tests/validation/passwords.tsv)): contraseñas filtradas, construcciones predecibles, frases de contraseña y cadenas aleatorias. Comprueba que cada categoría obtiene la clasificación esperada y compara los resultados con [zxcvbn](https://github.com/shssoichiro/zxcvbn-rs), que solo se usa en las pruebas: la correlación de Spearman debe ser al menos 0,85, lo que zxcvbn adivina en un millón de intentos no puede superar Weak y lo que aquí es Very Strong también debe serlo para zxcvbn. El informe completo está en [`docs/validation.md`](docs/validation.md) y se regenera con `cargo run -p password-strength-checker --example validation_report > docs/validation.md`. `Cargo.lock` fija las versiones de las dependencias.

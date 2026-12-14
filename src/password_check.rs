@@ -84,27 +84,26 @@ mod tests {
         assert_eq!(analysis.security.score, 52);
     }
 
+    #[cfg(feature = "dictionaries")]
     #[test]
     fn overlapping_patterns_are_priced_by_the_cheapest_split() {
+        // The keyboard row, the numeric sequence and the leaked passwords
+        // overlap; only the patterns of the cheapest split are reported.
         let analysis = evaluate("Password1234567890!");
         assert_eq!(analysis.patterns.covered_chars, 18);
-        assert_eq!(analysis.security.score, 24);
-        assert_eq!(analysis.security.status, SecurityStatus::Weak);
+        assert_eq!(analysis.security.score, 17);
+        assert_eq!(analysis.security.status, SecurityStatus::VeryWeak);
         assert_eq!(
             analysis.entropy,
             EntropyAnalysis {
                 estimated_bits: 124.5,
-                pattern_penalty_bits: 100.4,
-                adjusted_bits: 24.1,
+                pattern_penalty_bits: 106.7,
+                adjusted_bits: 17.8,
             }
         );
         assert_eq!(
-            &analysis.security.recommendations[..3],
-            [
-                "Avoid consecutive digits.",
-                "Avoid predictable keyboard paths.",
-                "Avoid common passwords or predictable words.",
-            ]
+            analysis.security.recommendations[0],
+            "Avoid common or leaked passwords."
         );
     }
 
@@ -128,12 +127,13 @@ mod tests {
         assert_eq!(longer_sequence.security.score, 91);
     }
 
+    #[cfg(feature = "dictionaries")]
     #[test]
-    fn common_word_with_a_short_suffix_remains_weak() {
+    fn common_word_with_a_short_suffix_is_very_weak() {
         let analysis = evaluate("Password123!");
-        assert_eq!(analysis.patterns.covered_chars, 8);
-        assert_eq!(analysis.security.score, 31);
-        assert_eq!(analysis.security.status, SecurityStatus::Weak);
+        assert_eq!(analysis.patterns.covered_chars, 11);
+        assert_eq!(analysis.security.score, 16);
+        assert_eq!(analysis.security.status, SecurityStatus::VeryWeak);
     }
 
     #[test]
@@ -145,12 +145,14 @@ mod tests {
         }
     }
 
+    #[cfg(feature = "dictionaries")]
     #[test]
     fn long_passphrase_with_one_character_category_can_score_high() {
         let analysis = evaluate("luna cobre tilo musgo");
         assert_eq!(analysis.complexity.score, 1);
-        assert_eq!(analysis.patterns.covered_chars, 0);
-        assert_eq!(analysis.security.score, 99);
+        // "luna" is a first name; the other words are not in the dictionaries.
+        assert_eq!(analysis.patterns.covered_chars, 4);
+        assert_eq!(analysis.security.score, 88);
         assert_eq!(analysis.security.status, SecurityStatus::VeryStrong);
     }
 
@@ -190,18 +192,53 @@ mod tests {
         );
     }
 
+    #[cfg(feature = "dictionaries")]
     #[test]
     fn a_pattern_spanning_the_password_costs_only_its_guesses() {
-        // "1234" starts at an obvious point: 4 starts × 4 characters = 16 guesses.
+        // "1234" is the 7th leaked password: log2(7) bits, without the
+        // minimum that applies to partial matches.
         let analysis = evaluate("1234");
         assert_eq!(analysis.patterns.covered_chars, analysis.length.count);
         assert_eq!(
             analysis.entropy,
             EntropyAnalysis {
                 estimated_bits: 13.3,
-                pattern_penalty_bits: 9.3,
-                adjusted_bits: 4.0,
+                pattern_penalty_bits: 10.5,
+                adjusted_bits: 2.8,
             }
+        );
+    }
+
+    #[cfg(feature = "dictionaries")]
+    #[test]
+    fn predictable_words_names_and_years_are_weak() {
+        for password in [
+            "Barcelona2024!",
+            "Fernandez1985!",
+            "Superman123!",
+            "trustno1",
+            "Madrid.2023",
+            "MariaCarmen1975",
+            "B4rc3l0n4!",
+            "Barcelona2024!Barcelona",
+            "drowssap",
+            "José1985",
+            "MaríaCarmen!",
+            "Unai90",
+            "Lucia85!",
+            "Laura150385",
+            "pepe25/12/90",
+        ] {
+            let status = evaluate(password).security.status;
+            assert!(
+                matches!(status, SecurityStatus::VeryWeak | SecurityStatus::Weak),
+                "{password}: {status}"
+            );
+        }
+        // Four common words are a passphrase, but a guessable one.
+        assert_eq!(
+            evaluate("correcthorsebatterystaple").security.status,
+            SecurityStatus::Fair
         );
     }
 
