@@ -1,4 +1,5 @@
 #[derive(Debug)]
+/// Classification of the number of character categories present.
 pub enum ComplexityStatus {
     None,
     VeryLow,
@@ -7,6 +8,7 @@ pub enum ComplexityStatus {
     High,
 }
 
+/// Character categories present in the input.
 pub struct CharFlags {
     pub uppercase: bool,
     pub lowercase: bool,
@@ -15,6 +17,7 @@ pub struct CharFlags {
 }
 
 #[derive(Default)]
+/// Number of occurrences in each character category.
 pub struct CharacterCounts {
     pub uppercase: usize,
     pub lowercase: usize,
@@ -22,6 +25,7 @@ pub struct CharacterCounts {
     pub symbols: usize,
 }
 
+/// Character counts, presence flags, and classification.
 pub struct ComplexityResult {
     pub flags: CharFlags,
     pub counts: CharacterCounts,
