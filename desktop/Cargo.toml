@@ -3,12 +3,17 @@ name = "password-strength-desktop"
 version = "0.1.0"
 edition = "2021"
 rust-version = "1.85"
+license = "Apache-2.0"
 publish = false
+
+[features]
+# Adds security policies and report exports. Commercial licence: see enterprise/LICENSE.
+enterprise = ["dep:password-strength-enterprise"]
 
 [dependencies]
 eframe = { version = "0.32.3", default-features = false, features = ["default_fonts", "glow", "wayland", "x11"] }
-password-strength-checker = { path = "..", default-features = false, features = ["reports", "generate", "breach-check", "dictionaries"] }
-rfd = { version = "0.17.2", default-features = false, features = ["xdg-portal"] }
+password-strength-checker = { path = "..", default-features = false, features = ["generate", "breach-check", "dictionaries"] }
+password-strength-enterprise = { path = "../enterprise", default-features = false, features = ["desktop"], optional = true }
 secrecy = "0.10.3"
 
 [dev-dependencies]

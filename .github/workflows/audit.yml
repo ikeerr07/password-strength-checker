@@ -23,13 +23,15 @@ jobs:
       - run: rustup toolchain install stable --profile minimal
       - run: cargo +stable test --locked --workspace
       - run: cargo +stable test --locked -p password-strength-checker --no-default-features --lib
-      - run: cargo +stable build --locked -p password-strength-checker
+      - name: Test the enterprise desktop edition
+        run: cargo +stable test --locked -p password-strength-desktop -p password-strength-enterprise --all-features
+      - run: cargo +stable build --locked -p password-strength-checker -p password-strength-enterprise
       - name: Exercise audit exit codes with fictitious passwords
         shell: bash
         run: |
           policy=target/fixture-policy.toml
           printf '[password_policy]\nmin_length = 15\nallow_common_passwords = false\n' > "$policy"
-          bin=target/debug/password-strength-checker
+          bin=target/debug/password-strength-enterprise
           if [ "$RUNNER_OS" = Windows ]; then bin="$bin.exe"; fi
 
           printf '%s\n' 'vQ7!xR9^fZ6$mK2#' | "$bin" audit --policy "$policy" > target/fixture-audit.json

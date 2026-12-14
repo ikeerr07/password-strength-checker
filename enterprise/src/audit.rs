@@ -1,16 +1,15 @@
 use std::{
     ffi::OsString,
-    fs,
     io::{self, IsTerminal, Read, Write},
-    path::{Path, PathBuf},
+    path::PathBuf,
     process::ExitCode,
 };
 
 use zeroize::{Zeroize, Zeroizing};
 
-use password_strength_checker::{
-    evaluate, AuditReport, BreachQuery, BreachStatus, ExportFormat, PasswordPolicy, PolicyFinding,
-    PolicyResult, PolicyStatus,
+use password_strength_checker::{evaluate, BreachQuery, BreachStatus};
+use password_strength_enterprise::{
+    AuditReport, ExportFormat, PasswordPolicy, PolicyFinding, PolicyResult, PolicyStatus,
 };
 
 #[derive(Debug, PartialEq, Eq)]
@@ -164,21 +163,13 @@ pub(crate) fn format_argument(value: Option<OsString>) -> Result<ExportFormat, &
         .parse()
 }
 
-pub(crate) fn load_policy(path: &Path) -> Result<PasswordPolicy, String> {
-    let config = fs::read_to_string(path)
-        .map_err(|error| format!("Could not read the password policy: {error}"))?;
-    config
-        .parse::<PasswordPolicy>()
-        .map_err(|error| format!("Invalid password policy: {}", error.message()))
-}
-
 fn run(
     options: &AuditOptions,
     input: impl Read,
     output: impl Write,
     lookup: impl FnOnce(BreachQuery) -> BreachStatus,
 ) -> Result<AuditDecision, String> {
-    let policy = load_policy(&options.policy)?;
+    let policy = PasswordPolicy::load(&options.policy)?;
     let input = read_secret_input(input)?;
     let source = std::str::from_utf8(&input)
         .map_err(|_| "Could not read a UTF-8 password from standard input.")?;
@@ -236,6 +227,7 @@ fn read_secret_input(mut input: impl Read) -> Result<Zeroizing<Vec<u8>>, &'stati
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::fs;
 
     const PASSWORD: &str = "FicticioSecreto7!1234";
     const SHA1_SUFFIX: &str = "0E33103CEE1B581EC3A38092163A4D2194E";

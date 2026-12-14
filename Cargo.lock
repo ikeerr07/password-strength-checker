@@ -1834,16 +1834,11 @@ name = "password-strength-checker"
 version = "0.1.0"
 dependencies = [
  "aws-lc-rs",
- "csv",
  "getrandom 0.4.4",
- "pdf-writer",
  "rpassword",
  "secrecy",
  "serde",
- "serde_json",
  "sha1",
- "tempfile",
- "toml",
  "ureq",
  "wasm-bindgen",
  "zeroize",
@@ -1856,9 +1851,26 @@ version = "0.1.0"
 dependencies = [
  "eframe",
  "password-strength-checker",
- "rfd",
+ "password-strength-enterprise",
  "secrecy",
  "tempfile",
+]
+
+[[package]]
+name = "password-strength-enterprise"
+version = "0.1.0"
+dependencies = [
+ "csv",
+ "eframe",
+ "password-strength-checker",
+ "pdf-writer",
+ "rfd",
+ "secrecy",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "toml",
+ "zeroize",
 ]
 
 [[package]]

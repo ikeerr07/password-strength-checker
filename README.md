@@ -2,6 +2,17 @@
 
 Herramienta en Rust para evaluar longitud, variedad de caracteres y patrones predecibles. El análisis habitual funciona sin conexión. La comprobación de filtraciones es opcional y requiere conexión a Internet. La CLI mantiene oculta la contraseña durante la entrada. Cargo descarga las dependencias en la primera compilación.
 
+## Ediciones y licencia
+
+El proyecto sigue un modelo *open core*: el motor y las herramientas básicas son software libre, y las funciones para empresas tienen una licencia comercial.
+
+| Edición | Licencia | Incluye |
+|---|---|---|
+| **Community** | [Apache-2.0](LICENSE) | Motor de análisis, diccionarios, módulo WebAssembly, consulta de filtraciones, información personal, generador, CLI `password-strength-checker` y ventana de escritorio |
+| **Enterprise** | [Comercial](enterprise/LICENSE) | Todo lo anterior y además políticas de seguridad TOML, modo `audit` para CI/CD, exportación de informes JSON, CSV, HTML, PDF y Markdown, CLI `password-strength-enterprise` y ventana con políticas y exportación |
+
+Todo el repositorio está bajo Apache-2.0 salvo la carpeta [`enterprise/`](enterprise/). Su código es público para que se pueda auditar y se puede evaluar durante 30 días; el uso en producción, en CI/CD o para informes de cumplimiento requiere una suscripción. Las atribuciones de los datos de terceros están en [`NOTICE`](NOTICE).
+
 ## Ejecutar
 
 Funciona en Linux, Windows y macOS. Requisitos de compilación: Rust 1.85 o posterior, Cargo y un compilador de C para la dependencia de TLS:
@@ -19,15 +30,16 @@ cargo fmt --all --check
 cargo clippy --workspace --all-targets
 ```
 
-Desde la raíz del proyecto, `cargo run` abre la interfaz gráfica. Para analizar una contraseña en la terminal, usa `cargo run -p password-strength-checker`. Para compilar ambos binarios en modo optimizado, usa `cargo build --release --workspace`.
+Desde la raíz del proyecto, `cargo run` abre la interfaz gráfica. Para analizar una contraseña en la terminal, usa `cargo run -p password-strength-checker`, y para la edición Enterprise, `cargo run -p password-strength-enterprise`. Para compilar todos los binarios en modo optimizado, usa `cargo build --release --workspace`.
 
 ## Interfaz gráfica
 
 ```bash
 cargo run
+cargo run -p password-strength-desktop --features enterprise
 ```
 
-La ventana usa OpenGL y los diálogos de archivos nativos de cada sistema:
+La segunda orden abre la edición Enterprise, que añade la carga de políticas y la exportación de informes. La ventana usa OpenGL y, en la edición Enterprise, los diálogos de archivos nativos de cada sistema:
 
 - **Linux**: sesión Wayland o X11. Los diálogos de archivos usan un portal XDG con selector de archivos o Zenity.
 - **Windows**: en las compilaciones optimizadas (`--release`) se abre solo la ventana, sin consola.
@@ -78,7 +90,7 @@ Puedes dejar cualquier campo vacío. La herramienta compara los valores localmen
 
 ## Política de seguridad
 
-Guarda los requisitos en un archivo TOML. Este ejemplo exige una longitud mínima de 15 caracteres, al menos un carácter de cada categoría y una comprobación de información personal.
+*Edición Enterprise.* Guarda los requisitos en un archivo TOML. Este ejemplo exige una longitud mínima de 15 caracteres, al menos un carácter de cada categoría y una comprobación de información personal.
 
 ```toml
 [password_policy]
@@ -94,7 +106,7 @@ allow_personal_information = false
 En la ventana, abre **Security policy (optional)**, pulsa **Open policy…** y elige el archivo TOML. La aplicación muestra el archivo cargado y los requisitos incumplidos junto a la puntuación. En la terminal puedes combinar la política con la comprobación opcional de información personal:
 
 ```bash
-cargo run -p password-strength-checker -- --policy policy.toml --personal-info
+cargo run -p password-strength-enterprise -- --policy policy.toml --personal-info
 ```
 
 La tabla `[password_policy]` es obligatoria. Los mínimos omitidos valen 0 y aceptan enteros entre 0 y 65535. Los permisos omitidos valen `true`. La longitud cuenta valores escalares Unicode. Las letras mayúsculas y minúsculas y los caracteres numéricos se cuentan según Unicode. Los símbolos se cuentan como signos de puntuación ASCII. La regla de contraseñas comunes usa la lista local de contraseñas filtradas, incluidas las coincidencias leetspeak. Las palabras de diccionario y los nombres bajan la puntuación, pero no incumplen esta regla.
@@ -103,10 +115,10 @@ El informe muestra `PASSED`, `FAILED` o `INCOMPLETE` junto a la puntuación habi
 
 ## Exportar un informe
 
-En la ventana, analiza una contraseña y abre **Export audit report**. Selecciona un formato, pulsa **Save report…** y elige la carpeta y el nombre del archivo. La ventana sugiere un nombre y utiliza la extensión del formato seleccionado. En modo interactivo desde la CLI:
+*Edición Enterprise.* En la ventana, analiza una contraseña y abre **Export audit report**. Selecciona un formato, pulsa **Save report…** y elige la carpeta y el nombre del archivo. La ventana sugiere un nombre y utiliza la extensión del formato seleccionado. En modo interactivo desde la CLI:
 
 ```bash
-cargo run -p password-strength-checker -- --export pdf --output audit.pdf
+cargo run -p password-strength-enterprise -- --export pdf --output audit.pdf
 ```
 
 Puedes combinarlo con `--policy policy.toml`, `--personal-info` o `--check-breaches`. El informe de la ventana incluye el resultado de la consulta si la realizaste. Si la omitiste, figura como no consultada. Los formatos disponibles son JSON, CSV, HTML, PDF y Markdown. La exportación no sobrescribe archivos existentes.
@@ -115,12 +127,11 @@ Los informes incluyen puntuación, clasificación, entropía ajustada, patrones,
 
 ## Automatizar auditorías
 
-`audit` lee una única línea UTF-8 de una entrada estándar redirigida o una tubería. Acepta LF o CRLF como final de línea y conserva los espacios de la contraseña. Por defecto escribe JSON en la salida estándar. Usa `--format` para cambiar de formato y `--output` para guardar en un archivo nuevo. Los mensajes de diagnóstico salen por stderr.
+*Edición Enterprise.* `audit` lee una única línea UTF-8 de una entrada estándar redirigida o una tubería. Acepta LF o CRLF como final de línea y conserva los espacios de la contraseña. Por defecto escribe JSON en la salida estándar. Usa `--format` para cambiar de formato y `--output` para guardar en un archivo nuevo. Los mensajes de diagnóstico salen por stderr.
 
 ```bash
-cargo build --locked -p password-strength-checker
-printf '%s
-' 'vQ7!xR9^fZ6$mK2#' | target/debug/password-strength-checker audit --policy policy.toml
+cargo build --locked -p password-strength-enterprise
+printf '%s\n' 'vQ7!xR9^fZ6$mK2#' | target/debug/password-strength-enterprise audit --policy policy.toml
 ```
 
 La entrada del ejemplo es ficticia. Para integrar la CLI en CyberGuard AI u otra aplicación, invoca el binario con `audit --policy PATH`, envía la entrada por stdin, lee el JSON y comprueba el código de salida. `--check-breaches` activa una consulta HTTPS opcional. El modo no interactivo no pide datos personales. Si la política exige esa comprobación, el informe indica el requisito pendiente y el código es 3.
@@ -144,10 +155,9 @@ Ejemplo para `.gitlab-ci.yml`:
 password-audit:
   image: rust:1
   script:
-    - cargo test --locked -p password-strength-checker
-    - cargo build --locked -p password-strength-checker
+    - cargo build --locked -p password-strength-enterprise
     - printf '[password_policy]\nmin_length = 15\nallow_common_passwords = false\n' > ci-policy.toml
-    - printf '%s\n' 'vQ7!xR9^fZ6$mK2#' | target/debug/password-strength-checker audit --policy ci-policy.toml
+    - printf '%s\n' 'vQ7!xR9^fZ6$mK2#' | target/debug/password-strength-enterprise audit --policy ci-policy.toml
 ```
 
 Los ejemplos en ambos servicios usan únicamente entradas ficticias. [Sintaxis de GitHub Actions](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax) · [Sintaxis de GitLab CI](https://docs.gitlab.com/ci/yaml/)
@@ -167,7 +177,8 @@ Si usas el SDK, `evaluate(&str)` toma prestada la entrada. Protege y limpia los 
 
 - `lib.rs`: expone el evaluador local que comparten la CLI y la ventana.
 - `desktop/src/main.rs`: ventana de escritorio y estado del formulario.
-- `main.rs`: opciones de la CLI, entrada oculta y coordinación del informe.
+- `main.rs`: opciones de la CLI Community.
+- `cli.rs`: entrada oculta, informe de terminal sin contraseña ni fragmentos de esta y generador; lo comparten las dos CLI.
 - `breaches.rs`: consulta opcional y comparación local con las respuestas de Pwned Passwords.
 - `password_check.rs`: `evaluate(&str)` devuelve el análisis completo como datos.
 - `length.rs`: longitud por valores escalares Unicode; 0–7, 8–14, 15–19, 20+.
@@ -178,9 +189,13 @@ Si usas el SDK, `evaluate(&str)` toma prestada la entrada. Protege y limpia los 
 - `patterns.rs`: catálogo de detectores con sus etiquetas y recomendaciones; informa de los patrones que usa la descomposición más barata y de su cobertura.
 - `patterns_helper.rs`: diez detectores con el coste en intentos de cada coincidencia, sus pruebas y las representaciones compartidas de la contraseña (minúsculas, leetspeak, al revés y sin tildes).
 - `scoring.rs`: puntuación a partir de la entropía ajustada y recomendaciones.
-- `report.rs`: informe de terminal sin contraseña ni fragmentos de esta.
+
+En `enterprise/src/`, con licencia comercial:
+
+- `policies.rs`: políticas TOML y su evaluación.
 - `export.rs` y `reporting/`: datos permitidos del informe y exportadores.
-- `audit.rs`: entrada no interactiva y códigos de salida.
+- `main.rs` y `audit.rs`: CLI Enterprise, entrada no interactiva y códigos de salida.
+- `desktop/`: controles de política y exportación de la ventana.
 
 ## Criterios de detección
 
@@ -251,7 +266,7 @@ assert!(analysis.security.score < 60);
 assert!(analysis.patterns.covered_chars > 0);
 ```
 
-`PasswordAnalysis` ofrece resultados estructurados de longitud, complejidad, patrones, entropía y puntuación. La API de Rust también permite comprobar información personal proporcionada explícitamente y evaluar una política TOML. Genera la documentación local con `cargo doc -p password-strength-checker --no-default-features --lib --open`.
+`PasswordAnalysis` ofrece resultados estructurados de longitud, complejidad, patrones, entropía y puntuación. La API de Rust también permite comprobar información personal proporcionada explícitamente. Las políticas TOML y los informes están en el paquete `password-strength-enterprise`. Genera la documentación local con `cargo doc -p password-strength-checker --no-default-features --lib --open`.
 
 ### Desde WebAssembly
 

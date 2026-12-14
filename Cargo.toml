@@ -3,9 +3,11 @@ name = "password-strength-checker"
 version = "0.1.0"
 edition = "2021"
 rust-version = "1.85"
+license = "Apache-2.0"
+description = "Local password strength analysis, breach lookup and generation."
 
 [workspace]
-members = ["desktop"]
+members = ["desktop", "enterprise"]
 default-members = ["desktop"]
 resolver = "3"
 
@@ -23,12 +25,11 @@ required-features = ["dictionaries"]
 
 [features]
 default = ["cli"]
-cli = ["reports", "breach-check", "generate", "dictionaries", "dep:rpassword"]
+cli = ["breach-check", "generate", "dictionaries", "dep:rpassword"]
 dictionaries = []
 breach-check = ["dep:sha1", "dep:ureq", "dep:aws-lc-rs"]
 generate = ["dep:getrandom"]
 wasm = ["dep:wasm-bindgen"]
-reports = ["dep:csv", "dep:pdf-writer", "dep:serde_json", "dep:tempfile"]
 
 [dependencies]
 rpassword = { version = "7", optional = true }
@@ -38,11 +39,6 @@ getrandom = { version = "0.4", optional = true }
 secrecy = "0.10.3"
 serde = { version = "1", features = ["derive"] }
 zeroize = "1.9"
-toml = { version = "1", default-features = false, features = ["std", "parse", "serde"] }
-csv = { version = "1.4", optional = true }
-pdf-writer = { version = "0.14", optional = true }
-serde_json = { version = "1", optional = true }
-tempfile = { version = "3", optional = true }
 
 [dev-dependencies]
 # Reference estimator for the validation tests; not part of any build.
