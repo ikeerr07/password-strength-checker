@@ -8,17 +8,17 @@ Requisitos de compilación: Rust 1.85 o posterior, Cargo y un compilador de C pa
 
 ```bash
 cargo run
-cargo test
-cargo fmt --check
-cargo clippy --all-targets
+cargo test --workspace
+cargo fmt --all --check
+cargo clippy --workspace --all-targets
 ```
 
-Para generar un binario optimizado: `cargo build --release`.
+Desde la raíz del proyecto, `cargo run` abre la interfaz gráfica. Para analizar una contraseña en la terminal, usa `cargo run -p password-strength-checker`. Para compilar ambos binarios en modo optimizado, usa `cargo build --release --workspace`.
 
 ## Interfaz gráfica en Linux
 
 ```bash
-cargo run -p password-strength-desktop
+cargo run
 ```
 
 La ventana requiere una sesión gráfica con X11 (o XWayland) y OpenGL. Escribe una contraseña y pulsa Enter o **Analyze**. El campo se oculta al abrir la aplicación y **Show password** alterna la visibilidad. También puedes usar Tab para cambiar de control. El resultado se borra al editar la entrada.
@@ -28,8 +28,8 @@ La aplicación de escritorio usa el mismo análisis local que la CLI. Funciona s
 ## Comprobar filtraciones
 
 ```bash
-cargo run -- --check-breaches
-cargo run -- --help
+cargo run -p password-strength-checker -- --check-breaches
+cargo run -p password-strength-checker -- --help
 ```
 
 La consulta se realiza una vez, después de introducir la contraseña. La aplicación calcula el hash SHA-1 en memoria y envía a Pwned Passwords únicamente sus cinco primeros caracteres hexadecimales por HTTPS. Solicita relleno en la respuesta y compara el sufijo localmente. [Documentación de Pwned Passwords](https://haveibeenpwned.com/API/v3#PwnedPasswords)
@@ -39,8 +39,8 @@ El informe indica si la contraseña aparece en el conjunto consultado, si no hay
 ## Generar contraseñas
 
 ```bash
-cargo run -- generate
-cargo run -- generate --length 32 --no-symbols
+cargo run -p password-strength-checker -- generate
+cargo run -p password-strength-checker -- generate --length 32 --no-symbols
 ```
 
 Por defecto, `generate` produce 24 caracteres del conjunto de letras ASCII, dígitos y símbolos. `--length` admite valores de 16 a 256 y `--no-symbols` restringe la salida a letras y dígitos. Cada posición se elige uniformemente con la fuente aleatoria del sistema operativo.
