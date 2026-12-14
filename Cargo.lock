@@ -1729,6 +1729,7 @@ dependencies = [
  "sha1",
  "toml",
  "ureq",
+ "wasm-bindgen",
 ]
 
 [[package]]

@@ -146,6 +146,54 @@ La CLI y la ventana muestran esta estimación local junto a la puntuación de 0 
 
 Por ejemplo, la entrada ficticia `Password123!` muestra **78.7 bits** de base, **52.4 bits** de penalización y **26.3 bits** ajustados. El modelo base supone que los caracteres se eligen de forma independiente y uniforme del alfabeto inferido. El descuento por patrones es heurístico. La entropía real depende de cómo se eligió la contraseña, y el resultado del informe no predice un tiempo de descifrado. [NIST SP 800-63B-4, apéndice sobre fortaleza de contraseñas](https://pages.nist.gov/800-63-4/sp800-63b/passwords/)
 
+## Reutilizar el motor
+
+### Desde Rust
+
+Añade el paquete raíz a las dependencias de tu aplicación. Desactivar las opciones por defecto permite compilar solo el motor, sin dependencias de terminal, interfaz gráfica o red.
+
+```toml
+[dependencies]
+password-strength-checker = { git = "https://github.com/ikeerr07/password-strength-checker.git", default-features = false }
+```
+
+```rust
+use password_strength_checker::evaluate;
+
+let analysis = evaluate("Password123!");
+assert!(analysis.security.score < 60);
+assert!(analysis.patterns.covered_chars > 0);
+```
+
+`PasswordAnalysis` ofrece resultados estructurados de longitud, complejidad, patrones, entropía y puntuación. La API de Rust también permite comprobar información personal proporcionada explícitamente y evaluar una política TOML. Genera la documentación local con `cargo doc -p password-strength-checker --no-default-features --lib --open`.
+
+### Desde WebAssembly
+
+Instala el objetivo de Rust y la versión de `wasm-bindgen-cli` que coincide con `wasm-bindgen` en `Cargo.lock`. Desde la raíz:
+
+```bash
+rustup target add wasm32-unknown-unknown
+cargo install wasm-bindgen-cli --version 0.2.130 --locked
+cargo build --locked -p password-strength-checker --lib --no-default-features --features wasm --target wasm32-unknown-unknown --release
+wasm-bindgen --target web --out-dir target/password-checker-web target/wasm32-unknown-unknown/release/password_strength_checker.wasm
+```
+
+Sirve los archivos generados desde el mismo origen que tu página e importa el módulo JavaScript:
+
+```js
+import init, { evaluatePassword } from "./password_strength_checker.js";
+
+await init();
+const result = evaluatePassword("Password123!");
+try {
+  console.log(result.score, result.status, result.patterns());
+} finally {
+  result.free();
+}
+```
+
+El puente ejecuta el mismo evaluador local que usan la CLI y la ventana. Devuelve los resultados del análisis sin incluir la contraseña. [Guía de wasm-bindgen](https://wasm-bindgen.github.io/wasm-bindgen/reference/cli.html)
+
 ## Pruebas
 
 Los tests unitarios comprueban los límites de longitud, las categorías de complejidad, los ocho detectores, las puntuaciones y la estimación en bits. La comprobación de filtraciones se prueba con respuestas simuladas y contraseñas ficticias, sin acceso a la red. `Cargo.lock` fija las versiones de las dependencias.

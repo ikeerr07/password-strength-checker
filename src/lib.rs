@@ -1,3 +1,15 @@
+//! Local password analysis for Rust applications.
+//!
+//! The evaluator returns structured results without retaining the password.
+//!
+//! ```
+//! use password_strength_checker::{evaluate, PatternType};
+//!
+//! let analysis = evaluate("Password123!");
+//! assert!(analysis.security.score < 60);
+//! assert!(analysis.patterns.patterns_detected.iter().any(|rule| rule.kind == PatternType::Common));
+//! ```
+
 mod complexity;
 mod entropy;
 mod length;
@@ -8,9 +20,14 @@ mod personal_info;
 mod policies;
 mod scoring;
 
+#[cfg(all(feature = "wasm", target_arch = "wasm32"))]
+mod wasm;
+
+pub use complexity::{CharFlags, CharacterCounts, ComplexityResult, ComplexityStatus};
 pub use entropy::EntropyAnalysis;
+pub use length::{LengthResult, LengthStatus};
 pub use password_check::{evaluate, evaluate_with_personal_info, PasswordAnalysis};
-pub use patterns::PatternType;
+pub use patterns::{PatternResult, PatternRule, PatternType};
 pub use personal_info::{PersonalInfo, PersonalInfoKind, PersonalInfoResult};
 pub use policies::{PasswordPolicy, PolicyFinding, PolicyResult, PolicyStatus};
-pub use scoring::SecurityStatus;
+pub use scoring::{SecurityResult, SecurityStatus};
