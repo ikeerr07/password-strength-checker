@@ -14,3 +14,5 @@ rpassword = "7"
 sha1 = { version = "0.11", default-features = false }
 ureq = { version = "3.6", default-features = false, features = ["rustls"] }
 getrandom = "0.4"
+serde = { version = "1", features = ["derive"] }
+toml = { version = "1", default-features = false, features = ["std", "parse", "serde"] }
