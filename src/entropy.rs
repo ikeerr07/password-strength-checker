@@ -1,0 +1,61 @@
+use std::collections::HashSet;
+use std::fmt;
+
+#[derive(Debug, PartialEq)]
+pub struct EntropyAnalysis {
+    pub estimated_bits: f64,
+    pub pattern_penalty_bits: f64,
+    pub adjusted_bits: f64,
+}
+
+pub(crate) fn estimate(password: &str, length: usize, covered_chars: usize) -> EntropyAnalysis {
+    let bits_per_character = (alphabet_size(password).max(1) as f64).log2();
+    // Round the base and penalty before subtracting so the displayed values add up.
+    let estimated_tenths = (length as f64 * bits_per_character * 10.0).round();
+    let penalty_tenths = (covered_chars as f64 * bits_per_character * 10.0).round();
+
+    EntropyAnalysis {
+        estimated_bits: estimated_tenths / 10.0,
+        pattern_penalty_bits: penalty_tenths / 10.0,
+        adjusted_bits: (estimated_tenths - penalty_tenths) / 10.0,
+    }
+}
+
+fn alphabet_size(password: &str) -> usize {
+    let mut ascii_lowercase = 0;
+    let mut ascii_uppercase = 0;
+    let mut ascii_digits = 0;
+    let mut ascii_punctuation = 0;
+    let mut ascii_space = 0;
+    let mut other_characters = HashSet::new();
+
+    for character in password.chars() {
+        match character {
+            'a'..='z' => ascii_lowercase = 26,
+            'A'..='Z' => ascii_uppercase = 26,
+            '0'..='9' => ascii_digits = 10,
+            ' ' => ascii_space = 1,
+            _ if character.is_ascii_punctuation() => ascii_punctuation = 32,
+            _ => {
+                other_characters.insert(character);
+            }
+        }
+    }
+
+    ascii_lowercase
+        + ascii_uppercase
+        + ascii_digits
+        + ascii_punctuation
+        + ascii_space
+        + other_characters.len()
+}
+
+impl fmt::Display for EntropyAnalysis {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(
+            formatter,
+            "Estimated entropy: {:.1} bits\nPattern penalty:   {:.1} bits\nAdjusted entropy:  {:.1} bits",
+            self.estimated_bits, self.pattern_penalty_bits, self.adjusted_bits
+        )
+    }
+}
