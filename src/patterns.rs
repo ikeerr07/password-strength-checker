@@ -1,3 +1,5 @@
+use std::ops::Range;
+
 use crate::patterns_helper::{
     detect_alphabetic_sequences, detect_common_words, detect_dates, detect_keyboard_patterns,
     detect_leetspeak, detect_numeric_sequences, detect_repeated_chars, detect_repeated_patterns,
@@ -19,9 +21,8 @@ pub enum PatternType {
 pub struct PatternRule {
     pub kind: PatternType,
     pub label: &'static str,
-    pub penalty: usize,
     pub recommendation: &'static str,
-    detect: fn(&PatternInput) -> bool,
+    detect: fn(&PatternInput, &mut dyn FnMut(Range<usize>)),
 }
 
 impl PatternType {
@@ -29,56 +30,48 @@ impl PatternType {
         PatternRule {
             kind: Self::Numeric,
             label: "Numeric sequences",
-            penalty: 15,
             recommendation: "Avoid consecutive digits.",
             detect: detect_numeric_sequences,
         },
         PatternRule {
             kind: Self::Alphabetic,
             label: "Alphabetic sequences",
-            penalty: 15,
             recommendation: "Avoid consecutive letters.",
             detect: detect_alphabetic_sequences,
         },
         PatternRule {
             kind: Self::RepeatedChar,
             label: "Repeated characters",
-            penalty: 15,
             recommendation: "Avoid long runs of identical characters.",
             detect: detect_repeated_chars,
         },
         PatternRule {
             kind: Self::KeyboardPatterns,
             label: "Keyboard patterns",
-            penalty: 15,
             recommendation: "Avoid predictable keyboard paths.",
             detect: detect_keyboard_patterns,
         },
         PatternRule {
             kind: Self::Common,
             label: "Common words",
-            penalty: 30,
             recommendation: "Avoid common passwords or predictable words.",
             detect: detect_common_words,
         },
         PatternRule {
             kind: Self::Dates,
             label: "Possible dates or years",
-            penalty: 10,
             recommendation: "Avoid predictable years and personal dates.",
             detect: detect_dates,
         },
         PatternRule {
             kind: Self::RepeatedPatt,
             label: "Repeated patterns",
-            penalty: 20,
             recommendation: "Avoid repeated blocks of characters.",
             detect: detect_repeated_patterns,
         },
         PatternRule {
             kind: Self::Leetspeak,
             label: "Leetspeak",
-            penalty: 25,
             recommendation: "Avoid predictable substitutions in common words.",
             detect: detect_leetspeak,
         },
@@ -87,15 +80,27 @@ impl PatternType {
 
 pub struct PatternResult {
     pub patterns_detected: Vec<&'static PatternRule>,
+    pub covered_chars: usize,
 }
 
 pub fn patterns(password: &str) -> PatternResult {
     let input = PatternInput::new(password);
-    let patterns_detected = PatternType::RULES
-        .iter()
-        .filter(|rule| (rule.detect)(&input))
-        .collect();
-    PatternResult { patterns_detected }
+    let mut covered = vec![false; input.chars.len()];
+    let mut patterns_detected = Vec::new();
+    for rule in PatternType::RULES {
+        let mut found = false;
+        (rule.detect)(&input, &mut |span| {
+            covered[span].fill(true);
+            found = true;
+        });
+        if found {
+            patterns_detected.push(rule);
+        }
+    }
+    PatternResult {
+        patterns_detected,
+        covered_chars: covered.into_iter().filter(|&value| value).count(),
+    }
 }
 
 #[cfg(test)]
@@ -124,5 +129,29 @@ mod tests {
     fn no_matches() {
         assert!(patterns("zK9*Xf2").patterns_detected.is_empty());
         assert!(patterns("").patterns_detected.is_empty());
+    }
+
+    #[test]
+    fn counts_disjoint_occurrences_of_the_same_category() {
+        let result = patterns("abcde!wxyz");
+        let [rule] = result.patterns_detected.as_slice() else {
+            panic!("expected just one rule to match");
+        };
+        assert_eq!(rule.kind, PatternType::Alphabetic);
+        assert_eq!(result.covered_chars, 9);
+    }
+
+    #[test]
+    fn finds_leetspeak_next_to_an_unmodified_word() {
+        let result = patterns("Password!P@ssw0rd");
+        assert_eq!(result.patterns_detected.len(), 2);
+        assert_eq!(result.patterns_detected[0].kind, PatternType::Common);
+        assert_eq!(result.patterns_detected[1].kind, PatternType::Leetspeak);
+        assert_eq!(result.covered_chars, 16);
+    }
+
+    #[test]
+    fn a_date_and_its_year_cover_the_same_characters_only_once() {
+        assert_eq!(patterns("29/02/2024").covered_chars, 10);
     }
 }

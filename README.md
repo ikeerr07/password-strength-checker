@@ -33,7 +33,7 @@ El informe indica si la contraseña aparece en el conjunto consultado, si no hay
 - `password_check.rs`: `evaluate(&str)` devuelve el análisis completo como datos.
 - `length.rs`: longitud por valores escalares Unicode; 0–7, 8–14, 15–19, 20+.
 - `complexity.rs`: cuatro categorías, puntuación de 0 a 4; letras y números Unicode, puntuación ASCII.
-- `patterns.rs`: catálogo de detectores con sus etiquetas, penalizaciones y recomendaciones.
+- `patterns.rs`: catálogo de detectores con sus etiquetas y recomendaciones, y cálculo de la cobertura conjunta.
 - `patterns_helper.rs`: ocho detectores, sus pruebas y las representaciones compartidas de la contraseña.
 - `scoring.rs`: puntuación heurística y recomendaciones.
 - `report.rs`: informe de terminal sin contraseña ni fragmentos de esta.
@@ -51,13 +51,23 @@ El informe indica si la contraseña aparece en el conjunto consultado, si no hay
 | RepeatedPatt | Dos copias adyacentes de un bloque de 2–8 caracteres no todos iguales |
 | Leetspeak | Palabras del diccionario tras sustituciones predefinidas |
 
-Estas reglas son heurísticas: un año aparente puede formar parte de un número aleatorio; una palabra común puede aparecer en una frase larga segura. Los detectores pueden solaparse y se cuentan por categoría, no por número de ocurrencias. El teclado y el diccionario no son exhaustivos. El mapeo leetspeak no contempla todas las sustituciones posibles.
+Estas reglas son heurísticas. Un año aparente puede formar parte de un número aleatorio y una palabra común puede aparecer en una frase larga. El informe muestra las categorías detectadas y cuántos caracteres cubren en total. Cada valor escalar Unicode cuenta una vez en la cobertura, aunque coincidan varios patrones en esa posición. El teclado, el diccionario y las sustituciones leetspeak son limitados.
 
 ## Score
 
-Longitud: 4 puntos por carácter hasta 80. Variedad: 5 puntos por categoría hasta 20. Se descuentan 10–30 puntos por cada tipo de patrón. Se aplican límites conservadores para contraseñas cortas, palabras comunes, leetspeak y otros patrones. Los rangos 0–19, 20–39, 40–59, 60–79 y 80–100 corresponden a VeryWeak, Weak, Moderate, Strong y VeryStrong.
+La base suma 4 puntos por carácter (hasta 80) y 5 por categoría de caracteres presente (hasta 20). Para una entrada no vacía, la base se multiplica por la proporción de caracteres que quedan fuera de los patrones detectados y se redondea hacia abajo. Una entrada vacía puntúa 0. Se aplica un máximo de 19 puntos por debajo de 8 caracteres y de 59 entre 8 y 14. Los rangos 0–19, 20–39, 40–59, 60–79 y 80–100 corresponden a VeryWeak, Weak, Moderate, Strong y VeryStrong.
 
-La puntuación es una regla de este proyecto, no una estimación de entropía, tiempo de crackeo ni certificación de seguridad. La variedad de caracteres no es un requisito obligatorio. El resultado de la comprobación de filtraciones se muestra por separado. Se recomienda usar contraseñas únicas generadas aleatoriamente y MFA.
+Ejemplos ficticios
+
+| Entrada de prueba | Caracteres cubiertos | Puntuación | Motivo |
+|---|---:|---:|---|
+| `aBcD!zK9*Xf2!rU8^mQ5` | 4 / 20 | 80 | La secuencia alfabética ocupa cuatro posiciones. |
+| `aBcDeFgH*Xf2!rU8^mQ5` | 8 / 20 | 60 | Con la misma longitud y variedad, la secuencia ocupa ocho posiciones. |
+| `Password123!` | 8 / 12 | 22 | La palabra común ocupa dos tercios de la entrada. |
+| `Password1234567890!` | 18 / 19 | 5 | La secuencia numérica y la ruta de teclado se solapan y comparten posiciones. |
+| `luna cobre tilo musgo` | 0 / 21 | 85 | La longitud da una puntuación alta con letras minúsculas y espacios. |
+
+La puntuación es una estimación relativa según las reglas y el diccionario del proyecto. El modelo desconoce el contexto de la contraseña y abarca un conjunto limitado de patrones. El resultado de la comprobación de filtraciones se muestra por separado. Se recomienda usar contraseñas únicas generadas aleatoriamente y MFA.
 
 ## Pruebas
 

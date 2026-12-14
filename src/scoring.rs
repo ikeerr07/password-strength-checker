@@ -1,6 +1,6 @@
 use crate::complexity::ComplexityResult;
 use crate::length::LengthResult;
-use crate::patterns::{PatternResult, PatternType};
+use crate::patterns::PatternResult;
 
 #[derive(Debug, PartialEq, Eq)]
 pub enum SecurityStatus {
@@ -25,7 +25,16 @@ pub fn scoring(
 ) -> SecurityResult {
     // Length contributes up to 80 points; character variety contributes up to 20.
     let base = length.count.saturating_mul(4).min(80) + complexity.score.min(4) * 5;
-    let mut penalty = 0usize;
+    let uncovered = length.count - patterns.covered_chars;
+    let mut score = (base as u128 * uncovered as u128)
+        .checked_div(length.count as u128)
+        .unwrap_or(0) as usize;
+    if length.count < 8 {
+        score = score.min(19);
+    } else if length.count < 15 {
+        score = score.min(59);
+    }
+
     let mut recommendations = Vec::new();
     if length.count < 15 {
         recommendations.push(
@@ -33,23 +42,7 @@ pub fn scoring(
         );
     }
     for pattern in &patterns.patterns_detected {
-        penalty += pattern.penalty;
         recommendations.push(pattern.recommendation);
-    }
-    let mut score = base.saturating_sub(penalty);
-    if length.count < 8 {
-        score = score.min(19);
-    } else if length.count < 15 {
-        score = score.min(59);
-    }
-    if patterns
-        .patterns_detected
-        .iter()
-        .any(|p| matches!(p.kind, PatternType::Common | PatternType::Leetspeak))
-    {
-        score = score.min(39);
-    } else if !patterns.patterns_detected.is_empty() {
-        score = score.min(79);
     }
     let status = match score {
         0..=19 => SecurityStatus::VeryWeak,

@@ -1,3 +1,5 @@
+use std::ops::Range;
+
 const COMMON_WORDS: &[&str] = &[
     "password",
     "passwd",
@@ -23,25 +25,78 @@ const COMMON_WORDS: &[&str] = &[
 ];
 
 pub struct PatternInput {
-    chars: Vec<char>,
+    pub(crate) chars: Vec<char>,
     lowercase: String,
+    lowercase_offsets: Vec<usize>,
 }
 
 impl PatternInput {
     pub fn new(password: &str) -> Self {
+        let chars: Vec<char> = password.chars().collect();
+        let mut lowercase = String::with_capacity(password.len());
+        let mut lowercase_offsets = Vec::with_capacity(chars.len() + 1);
+        for &character in &chars {
+            lowercase_offsets.push(lowercase.len());
+            lowercase.extend(character.to_lowercase());
+        }
+        lowercase_offsets.push(lowercase.len());
         Self {
-            chars: password.chars().collect(),
-            lowercase: password.to_lowercase(),
+            chars,
+            lowercase,
+            lowercase_offsets,
+        }
+    }
+
+    fn record_text_matches(
+        &self,
+        needle: &str,
+        leetspeak: Option<&str>,
+        record: &mut dyn FnMut(Range<usize>),
+    ) {
+        let text = leetspeak.unwrap_or(&self.lowercase);
+        let first_char_len = needle.chars().next().expect("nonempty pattern").len_utf8();
+        let mut from = 0;
+        while let Some(offset) = text[from..].find(needle) {
+            let start = from + offset;
+            let end = start + needle.len();
+            // Leetspeak substitutions replace one ASCII byte with one ASCII byte.
+            if leetspeak.is_none() || self.lowercase[start..end] != *needle {
+                // One original scalar can expand to several lowercase scalars.
+                let first = self
+                    .lowercase_offsets
+                    .partition_point(|&offset| offset <= start)
+                    - 1;
+                let after_last = self
+                    .lowercase_offsets
+                    .partition_point(|&offset| offset < end);
+                record(first..after_last);
+            }
+            from = start + first_char_len;
+        }
+    }
+}
+
+fn record_windows(
+    chars: &[char],
+    size: usize,
+    is_match: impl Fn(&[char]) -> bool,
+    record: &mut dyn FnMut(Range<usize>),
+) {
+    for (start, window) in chars.windows(size).enumerate() {
+        if is_match(window) {
+            record(start..start + size);
         }
     }
 }
 
 // Four or more adjacent ASCII digits in ascending or descending order.
-pub fn detect_numeric_sequences(input: &PatternInput) -> bool {
-    input
-        .chars
-        .windows(4)
-        .any(|window| window.iter().all(char::is_ascii_digit) && detect_sequence(window, |c| c))
+pub fn detect_numeric_sequences(input: &PatternInput, record: &mut dyn FnMut(Range<usize>)) {
+    record_windows(
+        &input.chars,
+        4,
+        |window| window.iter().all(char::is_ascii_digit) && detect_sequence(window, |c| c),
+        record,
+    );
 }
 
 // Shared by the numeric and alphabetic detectors.
@@ -53,23 +108,30 @@ fn detect_sequence(chars: &[char], normalize: impl Fn(char) -> char) -> bool {
 }
 
 // Four adjacent ASCII letters, ignoring case.
-pub fn detect_alphabetic_sequences(input: &PatternInput) -> bool {
-    input.chars.windows(4).any(|window| {
-        window.iter().all(char::is_ascii_alphabetic)
-            && detect_sequence(window, |c| c.to_ascii_lowercase())
-    })
+pub fn detect_alphabetic_sequences(input: &PatternInput, record: &mut dyn FnMut(Range<usize>)) {
+    record_windows(
+        &input.chars,
+        4,
+        |window| {
+            window.iter().all(char::is_ascii_alphabetic)
+                && detect_sequence(window, |c| c.to_ascii_lowercase())
+        },
+        record,
+    );
 }
 
 // Four identical consecutive Unicode scalar values.
-pub fn detect_repeated_chars(input: &PatternInput) -> bool {
-    input
-        .chars
-        .windows(4)
-        .any(|window| window.iter().all(|c| *c == window[0]))
+pub fn detect_repeated_chars(input: &PatternInput, record: &mut dyn FnMut(Range<usize>)) {
+    record_windows(
+        &input.chars,
+        4,
+        |window| window.iter().all(|c| *c == window[0]),
+        record,
+    );
 }
 
 // Horizontal keyboard rows and selected vertical/diagonal paths.
-pub fn detect_keyboard_patterns(input: &PatternInput) -> bool {
+pub fn detect_keyboard_patterns(input: &PatternInput, record: &mut dyn FnMut(Range<usize>)) {
     const PATHS: &[&str] = &[
         "1234567890",
         "qwertyuiop",
@@ -97,65 +159,77 @@ pub fn detect_keyboard_patterns(input: &PatternInput) -> bool {
         "1470",
         "2580",
     ];
-    PATHS.iter().any(|path| {
+    for path in PATHS {
         let chars: Vec<char> = path.chars().collect();
-        chars.windows(4).any(|window| {
+        for window in chars.windows(4) {
             let forward: String = window.iter().copied().collect();
             let backward: String = window.iter().rev().copied().collect();
-            input.lowercase.contains(forward.as_str())
-                || input.lowercase.contains(backward.as_str())
-        })
-    })
+            input.record_text_matches(&forward, None, record);
+            input.record_text_matches(&backward, None, record);
+        }
+    }
 }
 
 // Small built-in dictionary; this is not a breached-password database.
-pub fn detect_common_words(input: &PatternInput) -> bool {
-    COMMON_WORDS
-        .iter()
-        .any(|word| input.lowercase.contains(*word))
+pub fn detect_common_words(input: &PatternInput, record: &mut dyn FnMut(Range<usize>)) {
+    for word in COMMON_WORDS {
+        input.record_text_matches(word, None, record);
+    }
 }
 
 // Potential years (1900–2099) and valid calendar dates in numeric formats.
-pub fn detect_dates(input: &PatternInput) -> bool {
+pub fn detect_dates(input: &PatternInput, record: &mut dyn FnMut(Range<usize>)) {
     let chars = &input.chars;
-    let year_found = chars
-        .windows(4)
-        .any(|w| parse_digits(w).is_some_and(|year| (1900..=2099).contains(&year)));
-    let compact_date = chars.windows(8).any(|w| {
-        valid_date(
-            parse_digits(&w[0..4]),
-            parse_digits(&w[4..6]),
-            parse_digits(&w[6..8]),
-        ) || valid_date(
-            parse_digits(&w[4..8]),
-            parse_digits(&w[2..4]),
-            parse_digits(&w[0..2]),
-        )
-    });
-    let separated_date = chars.windows(10).any(|w| {
-        (is_separator(w[4])
-            && w[4] == w[7]
-            && valid_date(
+    record_windows(
+        chars,
+        4,
+        |w| parse_digits(w).is_some_and(|year| (1900..=2099).contains(&year)),
+        record,
+    );
+    record_windows(
+        chars,
+        8,
+        |w| {
+            valid_date(
                 parse_digits(&w[0..4]),
-                parse_digits(&w[5..7]),
-                parse_digits(&w[8..10]),
-            ))
-            || (is_separator(w[2])
-                && w[2] == w[5]
+                parse_digits(&w[4..6]),
+                parse_digits(&w[6..8]),
+            ) || valid_date(
+                parse_digits(&w[4..8]),
+                parse_digits(&w[2..4]),
+                parse_digits(&w[0..2]),
+            )
+        },
+        record,
+    );
+    record_windows(
+        chars,
+        10,
+        |w| {
+            (is_separator(w[4])
+                && w[4] == w[7]
                 && valid_date(
-                    parse_digits(&w[6..10]),
-                    parse_digits(&w[3..5]),
-                    parse_digits(&w[0..2]),
+                    parse_digits(&w[0..4]),
+                    parse_digits(&w[5..7]),
+                    parse_digits(&w[8..10]),
                 ))
-    });
-    year_found || compact_date || separated_date
+                || (is_separator(w[2])
+                    && w[2] == w[5]
+                    && valid_date(
+                        parse_digits(&w[6..10]),
+                        parse_digits(&w[3..5]),
+                        parse_digits(&w[0..2]),
+                    ))
+        },
+        record,
+    );
 }
 
 fn parse_digits(chars: &[char]) -> Option<u32> {
-    if chars.is_empty() || !chars.iter().all(|c| c.is_ascii_digit()) {
-        return None;
-    }
-    chars.iter().collect::<String>().parse().ok()
+    // Date fields have two or four digits, so the accumulation fits in u32.
+    chars
+        .iter()
+        .try_fold(0, |value, c| Some(value * 10 + c.to_digit(10)?))
 }
 
 fn is_separator(c: char) -> bool {
@@ -181,23 +255,24 @@ fn valid_date(year: Option<u32>, month: Option<u32>, day: Option<u32>) -> bool {
 }
 
 // Two adjacent copies of a block of 2–8 characters, excluding single-char runs.
-pub fn detect_repeated_patterns(input: &PatternInput) -> bool {
+pub fn detect_repeated_patterns(input: &PatternInput, record: &mut dyn FnMut(Range<usize>)) {
     for size in 2..=8 {
-        for window in input.chars.windows(size * 2) {
-            let first = &window[..size];
-            let second = &window[size..];
-            if first == second && first.iter().any(|c| *c != first[0]) {
-                return true;
-            }
-        }
+        record_windows(
+            &input.chars,
+            size * 2,
+            |window| {
+                let (first, second) = window.split_at(size);
+                first == second && first.iter().any(|c| *c != first[0])
+            },
+            record,
+        );
     }
-    false
 }
 
 // Detect common words obscured by predictable substitutions.
-pub fn detect_leetspeak(input: &PatternInput) -> bool {
-    let original = &input.lowercase;
-    let normalized: String = original
+pub fn detect_leetspeak(input: &PatternInput, record: &mut dyn FnMut(Range<usize>)) {
+    let normalized: String = input
+        .lowercase
         .chars()
         .map(|c| match c {
             '0' => 'o',
@@ -213,74 +288,80 @@ pub fn detect_leetspeak(input: &PatternInput) -> bool {
             _ => c,
         })
         .collect();
-    COMMON_WORDS
-        .iter()
-        .any(|word| !original.contains(*word) && normalized.contains(*word))
+    for word in COMMON_WORDS {
+        input.record_text_matches(word, Some(&normalized), record);
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
+    fn detects(detector: fn(&PatternInput, &mut dyn FnMut(Range<usize>)), password: &str) -> bool {
+        let mut found = false;
+        detector(&PatternInput::new(password), &mut |_| found = true);
+        found
+    }
+
     #[test]
     fn numeric_sequences() {
         for password in ["Hola1234!", "9876", "3210", "0123", "1829abc1234"] {
-            assert!(detect_numeric_sequences(&PatternInput::new(password)));
+            assert!(detects(detect_numeric_sequences, password));
         }
         for password in ["1829", "1111", "123", "12ab34", "", "９８７６", "7890"] {
-            assert!(!detect_numeric_sequences(&PatternInput::new(password)));
+            assert!(!detects(detect_numeric_sequences, password));
         }
     }
     #[test]
     fn alphabetic_sequences() {
         for password in ["aBcD", "ZYXW", "!mnop5"] {
-            assert!(detect_alphabetic_sequences(&PatternInput::new(password)));
+            assert!(detects(detect_alphabetic_sequences, password));
         }
         for password in ["abXd", "abc", "aaaa", "ab12cd", "ñopq"] {
-            assert!(!detect_alphabetic_sequences(&PatternInput::new(password)));
+            assert!(!detects(detect_alphabetic_sequences, password));
         }
     }
     #[test]
     fn repeated_chars() {
-        assert!(detect_repeated_chars(&PatternInput::new("xAAAA!")));
-        assert!(detect_repeated_chars(&PatternInput::new("😊😊😊😊")));
-        assert!(!detect_repeated_chars(&PatternInput::new("aaa")));
-        assert!(!detect_repeated_chars(&PatternInput::new("aAaA")));
+        assert!(detects(detect_repeated_chars, "xAAAA!"));
+        assert!(detects(detect_repeated_chars, "😊😊😊😊"));
+        assert!(!detects(detect_repeated_chars, "aaa"));
+        assert!(!detects(detect_repeated_chars, "aAaA"));
     }
     #[test]
     fn keyboard_patterns() {
-        assert!(detect_keyboard_patterns(&PatternInput::new("QwErTy!")));
-        assert!(detect_keyboard_patterns(&PatternInput::new("zaq1")));
-        assert!(!detect_keyboard_patterns(&PatternInput::new("x9v2")));
+        assert!(detects(detect_keyboard_patterns, "QwErTy!"));
+        assert!(detects(detect_keyboard_patterns, "zaq1"));
+        assert!(!detects(detect_keyboard_patterns, "x9v2"));
     }
     #[test]
     fn common_words() {
-        assert!(detect_common_words(&PatternInput::new("PASSWORD!")));
-        assert!(detect_common_words(&PatternInput::new("MiContraseña")));
-        assert!(!detect_common_words(&PatternInput::new("zK9*Xf2")));
+        assert!(detects(detect_common_words, "PASSWORD!"));
+        assert!(detects(detect_common_words, "MiContraseña"));
+        assert!(!detects(detect_common_words, "zK9*Xf2"));
     }
     #[test]
     fn dates() {
-        assert!(detect_dates(&PatternInput::new("2026")));
-        assert!(detect_dates(&PatternInput::new("29/02/2024")));
-        assert!(detect_dates(&PatternInput::new("29/02/2400")));
-        assert!(!detect_dates(&PatternInput::new("31/02/2401")));
-        assert!(!detect_dates(&PatternInput::new("7294")));
+        assert!(detects(detect_dates, "2026"));
+        assert!(detects(detect_dates, "29/02/2024"));
+        assert!(detects(detect_dates, "29/02/2400"));
+        assert!(!detects(detect_dates, "31/02/2401"));
+        assert!(!detects(detect_dates, "7294"));
         assert!(valid_date(Some(2024), Some(2), Some(29)));
         assert!(!valid_date(Some(2023), Some(2), Some(29)));
     }
     #[test]
     fn repeated_patterns() {
-        assert!(detect_repeated_patterns(&PatternInput::new("xabcabc!")));
-        assert!(detect_repeated_patterns(&PatternInput::new("1212")));
-        assert!(!detect_repeated_patterns(&PatternInput::new("aaaaaa")));
-        assert!(!detect_repeated_patterns(&PatternInput::new("abcabd")));
+        assert!(detects(detect_repeated_patterns, "xabcabc!"));
+        assert!(detects(detect_repeated_patterns, "1212"));
+        assert!(!detects(detect_repeated_patterns, "aaaaaa"));
+        assert!(!detects(detect_repeated_patterns, "abcabd"));
     }
     #[test]
     fn leetspeak() {
-        assert!(detect_leetspeak(&PatternInput::new("P@ssw0rd!")));
-        assert!(detect_leetspeak(&PatternInput::new("Adm1n")));
-        assert!(!detect_leetspeak(&PatternInput::new("password")));
-        assert!(!detect_leetspeak(&PatternInput::new("zK9*Xf2")));
+        assert!(detects(detect_leetspeak, "P@ssw0rd!"));
+        assert!(detects(detect_leetspeak, "Adm1n"));
+        assert!(!detects(detect_leetspeak, "password"));
+        assert!(!detects(detect_leetspeak, "zK9*Xf2"));
     }
 }
