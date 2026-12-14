@@ -16,3 +16,6 @@ use password_strength_checker::{BreachStatus, PasswordAnalysis, PatternType, Per
 
 pub use export::{AuditReport, ExportFormat};
 pub use policies::{PasswordPolicy, PolicyFinding, PolicyResult, PolicyStatus};
+
+/// Commercial licence of the enterprise edition.
+pub const LICENSE: &str = include_str!("../LICENSE");

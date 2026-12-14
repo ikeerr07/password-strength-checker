@@ -48,3 +48,21 @@ jobs:
         run: |
           rustup +stable target add wasm32-unknown-unknown
           cargo +stable build --locked -p password-strength-checker --lib --no-default-features --features wasm,dictionaries --release --target wasm32-unknown-unknown
+
+  licenses:
+    name: licenses and advisories
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install stable --profile minimal
+      - uses: taiki-e/install-action@062d82859d20a0f57c83c675991076a8024f2d02 # v2.91.1
+        with:
+          tool: cargo-deny@0.22.3,cargo-about@0.9.3
+      - name: Check dependency licences, sources and advisories
+        run: cargo +stable deny --workspace check
+      - name: Check that THIRD-PARTY-NOTICES is up to date
+        run: |
+          cargo +stable about generate --locked --fail --workspace --all-features about.hbs -o THIRD-PARTY-NOTICES
+          git diff --exit-code -- THIRD-PARTY-NOTICES

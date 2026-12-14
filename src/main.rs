@@ -2,9 +2,9 @@ use std::ffi::OsString;
 use std::process::ExitCode;
 
 use password_strength_checker::cli::{
-    analyze_interactively, parse_generate_args, print_generated, AnalyzeOptions,
+    analyze_interactively, parse_generate_args, print_generated, print_notices, AnalyzeOptions,
 };
-use password_strength_checker::GenerateOptions;
+use password_strength_checker::{notices, GenerateOptions};
 
 const USAGE: &str = "Usage:
   password-strength-checker [--check-breaches] [--personal-info]
@@ -15,6 +15,7 @@ Options:
   --personal-info   Ask for optional personal details and compare them locally.
   --length N        Generate N characters (16–256; default: 24).
   --no-symbols      Generate using only ASCII letters and digits.
+  --licenses        Show the licences and third-party notices.
   -h, --help        Show this help.
 
 Security policies, CI/CD audits and report exports are part of the
@@ -25,6 +26,7 @@ enum Command {
     Analyze(AnalyzeOptions),
     Generate(GenerateOptions),
     Help,
+    Licenses,
 }
 
 fn parse_args(args: impl Iterator<Item = OsString>) -> Result<Command, &'static str> {
@@ -41,6 +43,9 @@ fn parse_args(args: impl Iterator<Item = OsString>) -> Result<Command, &'static 
                 if options == AnalyzeOptions::default() && args.peek().is_none() =>
             {
                 return Ok(Command::Help);
+            }
+            Some("--licenses") if options == AnalyzeOptions::default() && args.peek().is_none() => {
+                return Ok(Command::Licenses);
             }
             Some(arg) if options.accept(arg) => {}
             _ => return Err("Invalid arguments."),
@@ -59,6 +64,7 @@ fn main() -> ExitCode {
             }
         },
         Ok(Command::Generate(options)) => print_generated(options),
+        Ok(Command::Licenses) => print_notices(&[notices::LICENSE]),
         Ok(Command::Help) => {
             println!("{USAGE}");
             ExitCode::SUCCESS
@@ -133,5 +139,12 @@ mod tests {
         );
         assert_eq!(parse(&["generate", "--help"]), Ok(Command::Help));
         assert!(parse(&["generate", "--check-breaches"]).is_err());
+    }
+
+    #[test]
+    fn licences_are_shown_only_without_other_arguments() {
+        assert_eq!(parse(&["--licenses"]), Ok(Command::Licenses));
+        assert!(parse(&["--licenses", "--check-breaches"]).is_err());
+        assert!(parse(&["--check-breaches", "--licenses"]).is_err());
     }
 }

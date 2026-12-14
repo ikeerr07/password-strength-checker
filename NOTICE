@@ -5,6 +5,15 @@ Everything in this repository is licensed under the Apache License,
 Version 2.0 (see LICENSE), except the enterprise/ directory, which is
 licensed under the commercial terms in enterprise/LICENSE.
 
+The optional breach check uses the Pwned Passwords API of Have I Been
+Pwned (https://haveibeenpwned.com/Passwords). Only the first five
+characters of the password's SHA-1 hash are sent, and only when the user
+requests the check. Pwned Passwords requires no attribution; this credit
+is voluntary.
+
+The licences of the Rust libraries included in the binaries are listed
+in THIRD-PARTY-NOTICES.
+
 This product includes data from the following sources. See
 data/SOURCES.md for how each list was built.
 

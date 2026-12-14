@@ -54,6 +54,9 @@ pub fn check_breaches(password: &str, enabled: bool) -> BreachStatus {
     }
 }
 
+/// Identifies the application, as the Pwned Passwords API recommends.
+const USER_AGENT: &str = concat!("password-strength-checker/", env!("CARGO_PKG_VERSION"));
+
 fn fetch_range(prefix: &str) -> Option<String> {
     let agent: ureq::Agent = ureq::Agent::config_builder()
         .https_only(true)
@@ -64,6 +67,7 @@ fn fetch_range(prefix: &str) -> Option<String> {
     let mut response = agent
         .get(format!("{RANGE_URL}/{prefix}"))
         .header("Add-Padding", "true")
+        .header("User-Agent", USER_AGENT)
         .call()
         .ok()?;
     if response.status() != 200 {
