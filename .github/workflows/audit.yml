@@ -17,6 +17,7 @@ jobs:
           persist-credentials: false
       - run: rustup toolchain install stable --profile minimal
       - run: cargo +stable test --locked --workspace
+      - run: cargo +stable test --locked -p password-strength-checker --no-default-features --lib
       - run: cargo +stable build --locked -p password-strength-checker
       - name: Exercise audit exit codes with fictitious passwords
         shell: bash

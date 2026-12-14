@@ -2,6 +2,7 @@ use std::ops::Range;
 
 use zeroize::Zeroizing;
 
+use crate::dictionaries::{Dictionary, COMMON_PASSWORDS, MIN_WORD_LEN, NAMES, WORDS};
 use crate::guesses::{substitution_variations, uppercase_variations, year_guesses, Cost, Match};
 
 /// Signature shared by every detector: it reports each match with its cost.
@@ -9,35 +10,12 @@ pub type Detector = fn(&PatternInput, &mut dyn FnMut(Match));
 
 const MIN_PATTERN_LEN: usize = 4;
 
-// The position is used as the guess rank. This short list is only roughly
-// ordered by frequency; the ranked dictionaries replace it.
-const COMMON_WORDS: &[&str] = &[
-    "password",
-    "passwd",
-    "admin",
-    "administrator",
-    "welcome",
-    "letmein",
-    "qwerty",
-    "iloveyou",
-    "monkey",
-    "dragon",
-    "football",
-    "sunshine",
-    "contraseña",
-    "contrasena",
-    "usuario",
-    "hola",
-    "secret",
-    "default",
-    "123456",
-    "12345678",
-    "000000",
-];
-
 pub struct PatternInput {
     pub(crate) chars: Zeroizing<Vec<char>>,
     lowercase: Zeroizing<String>,
+    /// `lowercase` after leetspeak substitutions. They replace one ASCII byte
+    /// with another, so both strings share `lowercase_offsets`.
+    leetspeak: Zeroizing<String>,
     lowercase_offsets: Zeroizing<Vec<usize>>,
 }
 
@@ -57,38 +35,47 @@ impl PatternInput {
             lowercase.extend(character.to_lowercase());
         }
         lowercase_offsets.push(lowercase.len());
+        let mut leetspeak = Zeroizing::new(String::with_capacity(lowercase.len()));
+        leetspeak.extend(lowercase.chars().map(leet_character));
         Self {
             chars,
             lowercase,
+            leetspeak,
             lowercase_offsets,
         }
     }
 
-    fn record_text_matches(
+    /// Reports every span of original scalars whose lowercase form is a word
+    /// of the dictionaries, with its best rank. With `leetspeak`, only spans
+    /// that need a substitution to match are reported. Spans are borrowed
+    /// from the protected buffers, so no copy of the password is made.
+    fn record_dictionary_matches(
         &self,
-        needle: &str,
-        leetspeak: Option<&str>,
-        record: &mut dyn FnMut(Range<usize>),
+        dictionaries: &[&Dictionary],
+        leetspeak: bool,
+        record: &mut dyn FnMut(Range<usize>, usize),
     ) {
-        let text = leetspeak.unwrap_or(&self.lowercase);
-        let first_char_len = needle.chars().next().expect("nonempty pattern").len_utf8();
-        let mut from = 0;
-        while let Some(offset) = text[from..].find(needle) {
-            let start = from + offset;
-            let end = start + needle.len();
-            // Leetspeak substitutions replace one ASCII byte with one ASCII byte.
-            if leetspeak.is_none() || self.lowercase[start..end] != *needle {
-                // One original scalar can expand to several lowercase scalars.
-                let first = self
-                    .lowercase_offsets
-                    .partition_point(|&offset| offset <= start)
-                    - 1;
-                let after_last = self
-                    .lowercase_offsets
-                    .partition_point(|&offset| offset < end);
-                record(first..after_last);
+        let text = if leetspeak {
+            &self.leetspeak
+        } else {
+            &self.lowercase
+        };
+        let offsets = &self.lowercase_offsets;
+        let len = self.chars.len();
+        for dictionary in dictionaries {
+            let longest = dictionary.longest();
+            for start in 0..len {
+                let last = len.min(start + longest);
+                for end in start + MIN_WORD_LEN..=last {
+                    let bytes = offsets[start]..offsets[end];
+                    if leetspeak && self.lowercase[bytes.clone()] == text[bytes.clone()] {
+                        continue;
+                    }
+                    if let Some(rank) = dictionary.rank(&text[bytes]) {
+                        record(start..end, rank);
+                    }
+                }
             }
-            from = start + first_char_len;
         }
     }
 }
@@ -263,14 +250,49 @@ pub fn detect_keyboard_patterns(input: &PatternInput, record: &mut dyn FnMut(Mat
     }
 }
 
-// Small built-in dictionary; this is not a breached-password database.
+// Leaked and default passwords, without substitutions.
 pub fn detect_common_words(input: &PatternInput, record: &mut dyn FnMut(Match)) {
-    for (rank, word) in COMMON_WORDS.iter().enumerate() {
-        input.record_text_matches(word, None, &mut |span| {
-            let variations = uppercase_variations(&input.chars[span.clone()]);
-            record(Match::bits(span, (rank + 1) as f64 * variations));
-        });
-    }
+    record_words(input, COMMON_PASSWORDS, false, record);
+}
+
+// Leaked and default passwords obscured by predictable substitutions.
+pub fn detect_leetspeak(input: &PatternInput, record: &mut dyn FnMut(Match)) {
+    record_words(input, COMMON_PASSWORDS, true, record);
+}
+
+// Frequent English words, with or without substitutions.
+pub fn detect_dictionary_words(input: &PatternInput, record: &mut dyn FnMut(Match)) {
+    record_words(input, WORDS, false, record);
+    record_words(input, WORDS, true, record);
+}
+
+// First names and surnames, with or without substitutions.
+pub fn detect_names(input: &PatternInput, record: &mut dyn FnMut(Match)) {
+    record_words(input, NAMES, false, record);
+    record_words(input, NAMES, true, record);
+}
+
+// A dictionary word costs its rank times its capitalization variants and, for
+// leetspeak, the variants of its substitutions.
+fn record_words(
+    input: &PatternInput,
+    dictionaries: &[&Dictionary],
+    leetspeak: bool,
+    record: &mut dyn FnMut(Match),
+) {
+    input.record_dictionary_matches(dictionaries, leetspeak, &mut |span, rank| {
+        let word = &input.chars[span.clone()];
+        let mut guesses = rank as f64 * uppercase_variations(word);
+        if leetspeak {
+            let mut pairs = Zeroizing::new(Vec::with_capacity(word.len()));
+            pairs.extend(word.iter().map(|&c| {
+                let lower = simple_lowercase(c);
+                (lower, leet_character(lower))
+            }));
+            guesses *= substitution_variations(&pairs);
+        }
+        record(Match::bits(span, guesses));
+    });
 }
 
 // Potential years (1900–2099) and valid calendar dates in numeric formats.
@@ -385,25 +407,6 @@ pub fn detect_repeated_patterns(input: &PatternInput, record: &mut dyn FnMut(Mat
                 });
             }
         }
-    }
-}
-
-// Detect common words obscured by predictable substitutions.
-pub fn detect_leetspeak(input: &PatternInput, record: &mut dyn FnMut(Match)) {
-    let mut normalized = Zeroizing::new(String::with_capacity(input.lowercase.len()));
-    normalized.extend(input.lowercase.chars().map(leet_character));
-    for (rank, word) in COMMON_WORDS.iter().enumerate() {
-        input.record_text_matches(word, Some(&normalized), &mut |span| {
-            let word = &input.chars[span.clone()];
-            let mut pairs = Zeroizing::new(Vec::with_capacity(word.len()));
-            pairs.extend(word.iter().map(|&c| {
-                let lower = simple_lowercase(c);
-                (lower, leet_character(lower))
-            }));
-            let guesses =
-                (rank + 1) as f64 * uppercase_variations(word) * substitution_variations(&pairs);
-            record(Match::bits(span, guesses));
-        });
     }
 }
 

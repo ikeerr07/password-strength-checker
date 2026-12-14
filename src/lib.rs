@@ -14,6 +14,7 @@ mod breach_status;
 #[cfg(feature = "breach-check")]
 mod breaches;
 mod complexity;
+mod dictionaries;
 mod entropy;
 #[cfg(feature = "generate")]
 mod generator;
