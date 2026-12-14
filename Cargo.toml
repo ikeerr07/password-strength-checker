@@ -17,6 +17,10 @@ name = "password-strength-checker"
 path = "src/main.rs"
 required-features = ["cli"]
 
+[[example]]
+name = "validation_report"
+required-features = ["dictionaries"]
+
 [features]
 default = ["cli"]
 cli = ["reports", "breach-check", "generate", "dictionaries", "dep:rpassword"]
@@ -39,6 +43,10 @@ csv = { version = "1.4", optional = true }
 pdf-writer = { version = "0.14", optional = true }
 serde_json = { version = "1", optional = true }
 tempfile = { version = "3", optional = true }
+
+[dev-dependencies]
+# Reference estimator for the validation tests; not part of any build.
+zxcvbn = { version = "3.1", default-features = false }
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 wasm-bindgen = { version = "0.2", optional = true }

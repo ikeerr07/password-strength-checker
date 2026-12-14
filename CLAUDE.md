@@ -48,4 +48,6 @@ cargo build --locked -p password-strength-checker --lib --no-default-features --
 
 `audit --policy PATH` lee una línea UTF-8 desde stdin, entrega JSON por defecto y envía los diagnósticos a stderr. Los códigos de salida son `0` para política superada, `1` para política incumplida, `2` para contraseña encontrada en filtraciones y `3` para error o comprobación requerida incompleta. Si coinciden estados, la prioridad es `3 → 2 → 1 → 0`.
 
+[`tests/validation.rs`](tests/validation.rs) contrasta el motor con un conjunto clasificado de contraseñas y con zxcvbn, que es solo una dependencia de desarrollo. Si un cambio altera las puntuaciones, regenera [`docs/validation.md`](docs/validation.md) con `cargo run -p password-strength-checker --example validation_report > docs/validation.md`. No ajustes las categorías del conjunto para que pase una prueba: si el resultado cambia, revisa el motor o documenta la limitación como `known_gap`.
+
 El workflow [`audit.yml`](.github/workflows/audit.yml) ejecuta las pruebas del workspace y verifica los códigos de salida con contraseñas ficticias. Para probar filtraciones, usa respuestas simuladas como las de `src/breaches.rs`. El [README](README.md) contiene los ejemplos de configuración, exportación e integración.
