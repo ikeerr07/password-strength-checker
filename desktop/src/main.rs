@@ -103,14 +103,17 @@ impl PasswordApp {
 }
 
 fn show_analysis(ui: &mut egui::Ui, analysis: &PasswordAnalysis) {
-    let (label, color) = match analysis.security.status {
-        SecurityStatus::VeryWeak => ("Very weak", egui::Color32::from_rgb(239, 119, 124)),
-        SecurityStatus::Weak => ("Weak", egui::Color32::from_rgb(242, 151, 110)),
-        SecurityStatus::Moderate => ("Moderate", egui::Color32::from_rgb(235, 198, 102)),
-        SecurityStatus::Strong => ("Strong", egui::Color32::from_rgb(107, 196, 179)),
-        SecurityStatus::VeryStrong => ("Very strong", egui::Color32::from_rgb(96, 216, 174)),
+    let color = match analysis.security.status {
+        SecurityStatus::VeryWeak => egui::Color32::from_rgb(239, 119, 124),
+        SecurityStatus::Weak => egui::Color32::from_rgb(242, 151, 110),
+        SecurityStatus::Fair => egui::Color32::from_rgb(235, 198, 102),
+        SecurityStatus::Strong => egui::Color32::from_rgb(107, 196, 179),
+        SecurityStatus::VeryStrong => egui::Color32::from_rgb(96, 216, 174),
     };
-    ui.heading(format!("{label} · {}/100", analysis.security.score));
+    ui.heading(format!(
+        "{} · {}/100",
+        analysis.security.status, analysis.security.score
+    ));
     ui.add_space(4.0);
     ui.add(
         egui::ProgressBar::new(analysis.security.score as f32 / 100.0)
@@ -194,8 +197,11 @@ mod tests {
 
         let result = frame(&mut app, &context, key(Key::Enter));
         let expected = evaluate(password);
-        let displayed_score = format!("{}/100", expected.security.score);
-        assert!(result.iter().any(|text| text.ends_with(&displayed_score)));
+        let strength = format!(
+            "{} · {}/100",
+            expected.security.status, expected.security.score
+        );
+        assert!(result.contains(&strength));
         assert!(result.iter().any(|text| text == "Entropy Analysis"));
         assert!(result.contains(&expected.entropy.to_string()));
         for rule in expected.patterns.patterns_detected {

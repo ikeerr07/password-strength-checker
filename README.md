@@ -79,7 +79,11 @@ Estas reglas son heurísticas. Un año aparente puede formar parte de un número
 
 ## Score
 
-La base suma 4 puntos por carácter (hasta 80) y 5 por categoría de caracteres presente (hasta 20). Para una entrada no vacía, la base se multiplica por la proporción de caracteres que quedan fuera de los patrones detectados y se redondea hacia abajo. Una entrada vacía puntúa 0. Se aplica un máximo de 19 puntos por debajo de 8 caracteres y de 59 entre 8 y 14. Los rangos 0–19, 20–39, 40–59, 60–79 y 80–100 corresponden a VeryWeak, Weak, Moderate, Strong y VeryStrong.
+La base suma 3 puntos por carácter (hasta 60), 4 por cada categoría de caracteres presente (hasta 16) y 1 por cada 4 bits completos de entropía base (hasta 24). Se usa la entropía antes de descontar patrones.
+
+La base se multiplica por la proporción de caracteres que quedan fuera de los patrones detectados y se redondea hacia abajo. Una palabra del diccionario local afecta a todos los caracteres que ocupa, con el mismo peso por posición que los demás detectores. Una posición cubierta por varios patrones se descuenta una sola vez. Una entrada vacía puntúa 0.
+
+Se aplica un máximo de 19 puntos por debajo de 8 caracteres y de 59 entre 8 y 14. Los rangos 0–19, 20–39, 40–59, 60–79 y 80–100 corresponden a Very Weak, Weak, Fair, Strong y Very Strong.
 
 Ejemplos ficticios
 
@@ -87,9 +91,9 @@ Ejemplos ficticios
 |---|---:|---:|---|
 | `aBcD!zK9*Xf2!rU8^mQ5` | 4 / 20 | 80 | La secuencia alfabética ocupa cuatro posiciones. |
 | `aBcDeFgH*Xf2!rU8^mQ5` | 8 / 20 | 60 | Con la misma longitud y variedad, la secuencia ocupa ocho posiciones. |
-| `Password123!` | 8 / 12 | 22 | La palabra común ocupa dos tercios de la entrada. |
+| `Password123!` | 8 / 12 | 23 | La palabra común ocupa dos tercios de la entrada. |
 | `Password1234567890!` | 18 / 19 | 5 | La secuencia numérica y la ruta de teclado se solapan y comparten posiciones. |
-| `luna cobre tilo musgo` | 0 / 21 | 85 | La longitud da una puntuación alta con letras minúsculas y espacios. |
+| `luna cobre tilo musgo` | 0 / 21 | 88 | La longitud da una puntuación alta con letras minúsculas y espacios. |
 
 La puntuación es una estimación relativa según las reglas y el diccionario del proyecto. El modelo desconoce el contexto de la contraseña y abarca un conjunto limitado de patrones. El resultado de la comprobación de filtraciones se muestra por separado. Se recomienda usar contraseñas únicas generadas aleatoriamente y MFA.
 
