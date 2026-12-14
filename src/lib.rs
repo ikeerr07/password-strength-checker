@@ -10,8 +10,13 @@
 //! assert!(analysis.patterns.patterns_detected.iter().any(|rule| rule.kind == PatternType::Common));
 //! ```
 
+mod breach_status;
+#[cfg(feature = "breach-check")]
+mod breaches;
 mod complexity;
 mod entropy;
+#[cfg(feature = "generate")]
+mod generator;
 mod length;
 mod password_check;
 mod patterns;
@@ -28,8 +33,13 @@ mod reporting;
 #[cfg(all(feature = "wasm", target_arch = "wasm32"))]
 mod wasm;
 
+pub use breach_status::BreachStatus;
+#[cfg(feature = "breach-check")]
+pub use breaches::check_breaches;
 pub use complexity::{CharFlags, CharacterCounts, ComplexityResult, ComplexityStatus};
 pub use entropy::EntropyAnalysis;
+#[cfg(feature = "generate")]
+pub use generator::{generate, GenerateError, GenerateOptions, LENGTH_RANGE};
 pub use length::{LengthResult, LengthStatus};
 pub use password_check::{evaluate, evaluate_with_personal_info, PasswordAnalysis};
 pub use patterns::{PatternResult, PatternRule, PatternType};
@@ -38,4 +48,4 @@ pub use policies::{PasswordPolicy, PolicyFinding, PolicyResult, PolicyStatus};
 pub use scoring::{SecurityResult, SecurityStatus};
 
 #[cfg(feature = "reports")]
-pub use export::{AuditReport, BreachStatus, ExportFormat};
+pub use export::{AuditReport, ExportFormat};

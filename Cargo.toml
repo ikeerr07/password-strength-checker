@@ -19,7 +19,9 @@ required-features = ["cli"]
 
 [features]
 default = ["cli"]
-cli = ["reports", "dep:rpassword", "dep:sha1", "dep:ureq", "dep:getrandom"]
+cli = ["reports", "breach-check", "generate", "dep:rpassword"]
+breach-check = ["dep:sha1", "dep:ureq"]
+generate = ["dep:getrandom"]
 wasm = ["dep:wasm-bindgen"]
 reports = ["dep:csv", "dep:pdf-writer", "dep:serde_json", "dep:tempfile"]
 

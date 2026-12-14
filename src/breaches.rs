@@ -1,4 +1,4 @@
-use password_strength_checker::BreachStatus;
+use crate::BreachStatus;
 use sha1::{Digest, Sha1};
 use std::fmt::Write;
 use std::time::Duration;
@@ -13,7 +13,7 @@ pub fn check_breaches(password: &str, enabled: bool) -> BreachStatus {
     check_with(password, enabled, fetch_range)
 }
 
-pub(crate) fn check_with(
+fn check_with(
     password: &str,
     enabled: bool,
     fetch: impl FnOnce(&str) -> Option<String>,

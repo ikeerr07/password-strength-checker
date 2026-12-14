@@ -7,7 +7,8 @@ publish = false
 
 [dependencies]
 eframe = { version = "0.32.3", default-features = false, features = ["default_fonts", "glow", "x11"] }
-password-strength-checker = { path = "..", default-features = false, features = ["reports"] }
+password-strength-checker = { path = "..", default-features = false, features = ["reports", "generate", "breach-check"] }
+rfd = { version = "0.17.2", default-features = false, features = ["xdg-portal"] }
 
 [dev-dependencies]
 tempfile = "3"

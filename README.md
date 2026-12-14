@@ -21,9 +21,12 @@ Desde la raíz del proyecto, `cargo run` abre la interfaz gráfica. Para analiza
 cargo run
 ```
 
-La ventana requiere una sesión gráfica con X11 (o XWayland) y OpenGL. Escribe una contraseña y pulsa Enter o **Analyze**. El campo se oculta al abrir la aplicación y **Show password** alterna la visibilidad. También puedes usar Tab para cambiar de control. El resultado se borra al editar la entrada.
+La ventana requiere una sesión gráfica con X11 (o XWayland) y OpenGL. Los diálogos de archivos usan un portal XDG con selector de archivos o Zenity.
 
-La aplicación de escritorio usa el mismo análisis local que la CLI. Funciona sin conexión y no guarda la contraseña. La consulta opcional de filtraciones sigue disponible desde la CLI.
+- **Analyze** abre el evaluador. Escribe una contraseña y pulsa Enter o **Analyze**. El campo empieza oculto y **Show password** alterna la visibilidad. **Check breaches** inicia la consulta de filtraciones solo cuando la seleccionas.
+- **Generate** permite elegir entre 16 y 256 caracteres, con 24 por defecto, y decidir si se incluyen símbolos. Pulsa **Generate password** y usa **Copy password** para copiar el resultado.
+
+El análisis y la generación funcionan localmente. Puedes usar Tab para cambiar de control. Si editas la contraseña analizada, el resultado y cualquier consulta de filtraciones anterior quedan descartados.
 
 ## Comprobar filtraciones
 
@@ -32,7 +35,7 @@ cargo run -p password-strength-checker -- --check-breaches
 cargo run -p password-strength-checker -- --help
 ```
 
-La consulta se realiza una vez, después de introducir la contraseña. La aplicación calcula el hash SHA-1 en memoria y envía a Pwned Passwords únicamente sus cinco primeros caracteres hexadecimales por HTTPS. Solicita relleno en la respuesta y compara el sufijo localmente. [Documentación de Pwned Passwords](https://haveibeenpwned.com/API/v3#PwnedPasswords)
+En la ventana, analiza la contraseña y pulsa **Check breaches**. En la CLI, la consulta se realiza después de introducir la contraseña cuando activas el indicador. La aplicación calcula el hash SHA-1 en memoria y envía a Pwned Passwords únicamente sus cinco primeros caracteres hexadecimales por HTTPS. Solicita relleno en la respuesta y compara el sufijo localmente. [Documentación de Pwned Passwords](https://haveibeenpwned.com/API/v3#PwnedPasswords)
 
 El informe indica si la contraseña aparece en el conjunto consultado, si no hay coincidencias, si la consulta falló o si se omitió. Una coincidencia muestra una advertencia y recomienda cambiar la contraseña donde se utilice. La puntuación local se presenta también cuando la consulta falla o agota su tiempo de espera de cinco segundos. Una búsqueda sin coincidencias solo informa sobre el conjunto consultado.
 
@@ -76,7 +79,7 @@ allow_common_passwords = false
 allow_personal_information = false
 ```
 
-En la ventana, abre **Security policy (optional)**, indica la ruta del archivo y selecciona **Load policy**. En la terminal puedes combinar la política con la comprobación opcional de información personal:
+En la ventana, abre **Security policy (optional)**, pulsa **Open policy…** y elige el archivo TOML. La aplicación muestra el archivo cargado y los requisitos incumplidos junto a la puntuación. En la terminal puedes combinar la política con la comprobación opcional de información personal:
 
 ```bash
 cargo run -p password-strength-checker -- --policy policy.toml --personal-info
@@ -88,13 +91,13 @@ El informe muestra `PASSED`, `FAILED` o `INCOMPLETE` junto a la puntuación habi
 
 ## Exportar un informe
 
-En la ventana, analiza una contraseña y abre **Export audit report**. Selecciona un formato e introduce la ruta de un archivo nuevo. En modo interactivo desde la CLI:
+En la ventana, analiza una contraseña y abre **Export audit report**. Selecciona un formato, pulsa **Save report…** y elige la carpeta y el nombre del archivo. La ventana sugiere un nombre y utiliza la extensión del formato seleccionado. En modo interactivo desde la CLI:
 
 ```bash
 cargo run -p password-strength-checker -- --export pdf --output audit.pdf
 ```
 
-Puedes combinarlo con `--policy policy.toml`, `--personal-info` o `--check-breaches`. La ventana funciona sin conexión, por lo que sus informes indican que la consulta de filtraciones se omitió. Los formatos disponibles son JSON, CSV, HTML, PDF y Markdown. La exportación no sobrescribe archivos existentes.
+Puedes combinarlo con `--policy policy.toml`, `--personal-info` o `--check-breaches`. El informe de la ventana incluye el resultado de la consulta si la realizaste. Si la omitiste, figura como no consultada. Los formatos disponibles son JSON, CSV, HTML, PDF y Markdown. La exportación no sobrescribe archivos existentes.
 
 Los informes incluyen puntuación, clasificación, entropía ajustada, patrones, estado de filtraciones, resultado de política y recomendaciones. No contienen la contraseña, su hash, el prefijo del hash ni los datos personales facilitados. El JSON incluye `schema_version` para consumidores externos. El CSV usa una fila por análisis y codifica las listas de patrones y recomendaciones como JSON dentro de sus columnas.
 
