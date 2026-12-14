@@ -10,7 +10,8 @@ mod patterns_helper;
 mod report;
 mod scoring;
 
-use password_check::password_check;
+use password_check::evaluate;
+use report::report;
 
 fn main() -> ExitCode {
     println!("========== PASSWORD STRENGTH CHECKER ==========");
@@ -21,7 +22,8 @@ fn main() -> ExitCode {
     }
     match read_password() {
         Ok(password) => {
-            password_check(password);
+            let analysis = evaluate(&password);
+            report(&analysis);
             ExitCode::SUCCESS
         }
         Err(_) => {

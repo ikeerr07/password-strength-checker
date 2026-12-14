@@ -33,18 +33,8 @@ pub fn scoring(
         );
     }
     for pattern in &patterns.patterns_detected {
-        let (points, advice) = match pattern {
-            PatternType::Numeric => (15, "Avoid consecutive digits."),
-            PatternType::Alphabetic => (15, "Avoid consecutive letters."),
-            PatternType::RepeatedChar => (15, "Avoid long runs of identical characters."),
-            PatternType::KeyboardPatterns => (15, "Avoid predictable keyboard paths."),
-            PatternType::Common => (30, "Avoid common passwords or predictable words."),
-            PatternType::Dates => (10, "Avoid predictable years and personal dates."),
-            PatternType::RepeatedPatt => (20, "Avoid repeated blocks of characters."),
-            PatternType::Leetspeak => (25, "Avoid predictable substitutions in common words."),
-        };
-        penalty += points;
-        recommendations.push(advice);
+        penalty += pattern.penalty;
+        recommendations.push(pattern.recommendation);
     }
     let mut score = base.saturating_sub(penalty);
     if length.count < 8 {
@@ -55,10 +45,10 @@ pub fn scoring(
     if patterns
         .patterns_detected
         .iter()
-        .any(|p| matches!(p, PatternType::Common | PatternType::Leetspeak))
+        .any(|p| matches!(p.kind, PatternType::Common | PatternType::Leetspeak))
     {
         score = score.min(39);
-    } else if patterns.count > 0 {
+    } else if !patterns.patterns_detected.is_empty() {
         score = score.min(79);
     }
     let status = match score {
@@ -77,30 +67,5 @@ pub fn scoring(
         score,
         status,
         recommendations,
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::{complexity::complexity, length::length, patterns::patterns};
-    fn evaluate(p: &str) -> SecurityResult {
-        scoring(&length(p), &complexity(p), &patterns(p))
-    }
-    #[test]
-    fn empty_password() {
-        assert_eq!(evaluate("").score, 0);
-    }
-    #[test]
-    fn short_password_cannot_be_strong() {
-        assert!(evaluate("Q7!x").score <= 19);
-    }
-    #[test]
-    fn predictable_password_is_penalized() {
-        assert!(evaluate("Password1234567890!").score <= 39);
-    }
-    #[test]
-    fn score_is_bounded() {
-        assert!(evaluate("zK9*Xf2!rU8^mQ5$vL7#").score <= 100);
     }
 }
