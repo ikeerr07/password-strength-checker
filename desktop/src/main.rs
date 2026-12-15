@@ -403,5 +403,6 @@ mod tests {
         assert!(about.iter().any(|text| text.contains("Pwned Passwords")));
         assert!(about.iter().any(|text| text == "Third-party licences"));
         assert!(about.iter().any(|text| text == "Fonts"));
+        assert!(about.iter().any(|text| text == "Privacy policy"));
     }
 }

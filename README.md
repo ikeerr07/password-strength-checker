@@ -69,6 +69,10 @@ El workflow de CI compila y prueba el proyecto en los tres sistemas.
 
 El análisis y la generación funcionan localmente. Puedes usar Tab para cambiar de control. La ventana sigue el tema claro u oscuro del sistema y usa las fuentes Atkinson Hyperlegible, diseñadas para que no se confundan caracteres como `l 1 I` o `0 O`; sus licencias están en [`desktop/assets/fonts/`](desktop/assets/fonts/). Si editas la contraseña analizada, el resultado y cualquier consulta de filtraciones anterior quedan descartados.
 
+## Privacidad
+
+Las contraseñas se analizan en tu equipo y nunca se guardan ni se envían. No hay telemetría, analítica ni cuentas. Lo único que sale del equipo es la consulta opcional de filtraciones: cinco caracteres del hash, y solo cuando la pides. La [política de privacidad](PRIVACY.md), en español e inglés, explica qué se envía, a quién y cuándo. También se consulta con `--privacy` y en la pestaña **About**. Es un borrador pendiente de revisión legal.
+
 ## Comprobar filtraciones
 
 ```bash

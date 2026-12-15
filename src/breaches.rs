@@ -3,6 +3,9 @@ use sha1::{Digest, Sha1};
 use std::time::Duration;
 use zeroize::{Zeroize, Zeroizing};
 
+// PRIVACY.md describes exactly what this module sends and to whom. Update it,
+// and the test below, before changing the endpoint, the headers or what the
+// request contains.
 const RANGE_URL: &str = "https://api.pwnedpasswords.com/range";
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(5);
 const MAX_RESPONSE_BYTES: u64 = 128 * 1024;
@@ -173,5 +176,20 @@ mod tests {
     fn disabled_check_never_calls_transport() {
         let status = check_breaches(PASSWORD, false);
         assert_eq!(status, BreachStatus::Skipped);
+    }
+
+    #[test]
+    fn privacy_policy_describes_the_request_that_is_sent() {
+        let policy = crate::notices::PRIVACY;
+        let host = RANGE_URL
+            .trim_start_matches("https://")
+            .split('/')
+            .next()
+            .unwrap();
+        assert!(policy.contains(host), "{host}");
+        assert!(policy.contains("Add-Padding: true"));
+        let agent = USER_AGENT.split('/').next().unwrap();
+        assert!(policy.contains(&format!("{agent}/VERSION")));
+        assert!(policy.contains(&format!("{agent}/VERSIÓN")));
     }
 }
