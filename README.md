@@ -13,6 +13,21 @@ El proyecto sigue un modelo *open core*: el motor y las herramientas básicas so
 
 Todo el repositorio está bajo Apache-2.0 salvo la carpeta [`enterprise/`](enterprise/). Su código es público para que se pueda auditar y se puede evaluar durante 30 días; el uso en producción, en CI/CD o para informes de cumplimiento requiere una suscripción. Las atribuciones de los datos de terceros están en [`NOTICE`](NOTICE).
 
+### Avisos de terceros
+
+Las dependencias de Rust usan licencias permisivas (MIT, Apache-2.0, BSD, ISC, Zlib y otras), que permiten vender las dos ediciones siempre que sus textos acompañen a cada binario. [`THIRD-PARTY-NOTICES`](THIRD-PARTY-NOTICES) los reúne y va incluido en los propios programas: `--licenses` lo muestra en la terminal y la pestaña **About** de la ventana, junto con la licencia de la edición y [`NOTICE`](NOTICE). Excluye las dependencias que solo se usan en pruebas o al compilar.
+
+[`deny.toml`](deny.toml) define las licencias aceptadas y el CI ejecuta `cargo deny`, que rechaza cualquier dependencia con otra licencia, de un origen desconocido o con una vulnerabilidad conocida. Al cambiar las dependencias, regenera los avisos; el CI falla si no están al día:
+
+```bash
+cargo install --locked cargo-deny
+cargo install --locked cargo-about --features cli
+cargo deny --workspace check
+cargo about generate --locked --fail --workspace --all-features about.hbs -o THIRD-PARTY-NOTICES
+```
+
+La consulta de filtraciones usa [Pwned Passwords](https://haveibeenpwned.com/Passwords), cuyas [condiciones de uso](https://haveibeenpwned.com/TermsOfUse) permiten usarlo en productos comerciales y no exigen atribución; aun así, `NOTICE` y la pestaña **About** lo citan. Las peticiones se identifican con el `User-Agent` `password-strength-checker/VERSIÓN`, como recomienda la API.
+
 ## Ejecutar
 
 Funciona en Linux, Windows y macOS. Requisitos de compilación: Rust 1.85 o posterior, Cargo y un compilador de C para la dependencia de TLS:

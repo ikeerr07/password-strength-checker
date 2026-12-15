@@ -1,6 +1,7 @@
 // Release builds on Windows open only the window, without a console.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod about;
 mod breach_check;
 mod generator_form;
 mod masked_input;
@@ -45,6 +46,7 @@ enum Tab {
     #[default]
     Analyze,
     Generate,
+    About,
 }
 
 #[derive(Default)]
@@ -59,6 +61,7 @@ struct PasswordApp {
     #[cfg(feature = "enterprise")]
     enterprise: EnterprisePanel,
     generator_form: generator_form::GeneratorForm,
+    about: about::About,
 }
 
 impl eframe::App for PasswordApp {
@@ -78,6 +81,7 @@ impl PasswordApp {
                 ui.horizontal(|ui| {
                     ui.selectable_value(&mut self.tab, Tab::Analyze, "Analyze");
                     ui.selectable_value(&mut self.tab, Tab::Generate, "Generate");
+                    ui.selectable_value(&mut self.tab, Tab::About, "About");
                 });
                 if previous_tab != self.tab {
                     match self.tab {
@@ -86,6 +90,10 @@ impl PasswordApp {
                             self.generator_form.clear();
                         }
                         Tab::Generate => self.clear_inputs(),
+                        Tab::About => {
+                            self.clear_inputs();
+                            self.generator_form.clear();
+                        }
                     }
                 }
                 ui.separator();
@@ -95,6 +103,7 @@ impl PasswordApp {
                     .show(ui, |ui| match self.tab {
                         Tab::Analyze => self.show_analyzer(ui, parent),
                         Tab::Generate => self.generator_form.show(ui),
+                        Tab::About => self.about.show(ui),
                     });
             });
     }
@@ -393,5 +402,40 @@ mod tests {
         let hidden = frame(&mut app, &context, vec![]);
         assert!(!app.show_password);
         assert!(hidden.iter().all(|text| !text.contains(password)));
+    }
+
+    #[test]
+    fn about_tab_credits_pwned_passwords_and_clears_the_password() {
+        let mut app = PasswordApp::default();
+        let context = egui::Context::default();
+        frame(&mut app, &context, vec![]);
+        frame(&mut app, &context, vec![Event::Text("zK9*Xf2!".to_owned())]);
+        assert!(!app.password.expose_secret().is_empty());
+
+        let tab = context
+            .run(egui::RawInput::default(), |context| app.show(context, None))
+            .shapes
+            .into_iter()
+            .find_map(|shape| match shape.shape {
+                egui::Shape::Text(text) if text.galley.job.text == "About" => {
+                    Some(text.pos + text.galley.size() / 2.0)
+                }
+                _ => None,
+            })
+            .expect("About tab");
+        let mut click = vec![Event::PointerMoved(tab)];
+        click.extend([true, false].map(|pressed| Event::PointerButton {
+            pos: tab,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: Modifiers::NONE,
+        }));
+        frame(&mut app, &context, click);
+        assert!(app.tab == Tab::About);
+        assert!(app.password.expose_secret().is_empty());
+
+        let about = frame(&mut app, &context, vec![]);
+        assert!(about.iter().any(|text| text.contains("Pwned Passwords")));
+        assert!(about.iter().any(|text| text == "Third-party licences"));
     }
 }

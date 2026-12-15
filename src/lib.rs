@@ -20,6 +20,7 @@ mod entropy;
 mod generator;
 mod guesses;
 mod length;
+pub mod notices;
 mod password_check;
 mod patterns;
 mod patterns_helper;
