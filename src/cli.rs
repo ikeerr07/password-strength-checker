@@ -132,6 +132,23 @@ pub fn print_generated(options: GenerateOptions) -> ExitCode {
     }
 }
 
+/// Writes the licences of the edition, followed by NOTICE and the
+/// third-party notices, to standard output.
+pub fn print_notices(licences: &[&str]) -> ExitCode {
+    let mut output = io::stdout().lock();
+    let texts = licences.iter().chain([
+        &crate::notices::NOTICE,
+        &crate::notices::THIRD_PARTY_NOTICES,
+    ]);
+    for text in texts {
+        // A closed pipe, as when quitting a pager early, is not an error.
+        if writeln!(output, "{}\n", text.trim_end()).is_err() {
+            return ExitCode::SUCCESS;
+        }
+    }
+    ExitCode::SUCCESS
+}
+
 /// Prints the analysis sections.
 pub fn report(analysis: &PasswordAnalysis) {
     let PasswordAnalysis {

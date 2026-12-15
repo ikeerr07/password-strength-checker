@@ -5,6 +5,24 @@ Everything in this repository is licensed under the Apache License,
 Version 2.0 (see LICENSE), except the enterprise/ directory, which is
 licensed under the commercial terms in enterprise/LICENSE.
 
+The optional breach check uses the Pwned Passwords API of Have I Been
+Pwned (https://haveibeenpwned.com/Passwords). Only the first five
+characters of the password's SHA-1 hash are sent, and only when the user
+requests the check. Pwned Passwords requires no attribution; this credit
+is voluntary.
+
+The licences of the Rust libraries included in the binaries are listed
+in THIRD-PARTY-NOTICES.
+
+The desktop application includes the Atkinson Hyperlegible Next and
+Atkinson Hyperlegible Mono fonts.
+  Copyright 2020-2024 The Atkinson Hyperlegible Next Project Authors
+  (https://github.com/googlefonts/atkinson-hyperlegible-next)
+  Copyright 2020-2024 The Atkinson Hyperlegible Mono Project Authors
+  (https://github.com/googlefonts/atkinson-hyperlegible-next-mono)
+  Licensed under the SIL Open Font License 1.1; the full text is in
+  desktop/assets/fonts/ and in the About tab of the application.
+
 This product includes data from the following sources. See
 data/SOURCES.md for how each list was built.
 
