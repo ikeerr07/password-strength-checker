@@ -1,4 +1,4 @@
-use std::{fmt, str::FromStr};
+use std::{fmt, fs, path::Path, str::FromStr};
 
 use serde::Deserialize;
 
@@ -42,6 +42,17 @@ impl FromStr for PasswordPolicy {
 
     fn from_str(source: &str) -> Result<Self, Self::Err> {
         toml::from_str::<PolicyFile>(source).map(|config| config.password_policy)
+    }
+}
+
+impl PasswordPolicy {
+    /// Reads a TOML policy file. The error message is ready to show to the user.
+    pub fn load(path: &Path) -> Result<Self, String> {
+        let config = fs::read_to_string(path)
+            .map_err(|error| format!("Could not read the password policy: {error}"))?;
+        config.parse().map_err(|error: toml::de::Error| {
+            format!("Invalid password policy: {}", error.message())
+        })
     }
 }
 

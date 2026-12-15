@@ -9,15 +9,3 @@ pub enum BreachStatus {
     NoMatch,
     Unavailable,
 }
-
-#[cfg(feature = "reports")]
-impl BreachStatus {
-    pub(crate) fn label(self) -> &'static str {
-        match self {
-            Self::Skipped => "Not checked",
-            Self::Found => "Found in known breaches",
-            Self::NoMatch => "No match in dataset",
-            Self::Unavailable => "Unavailable",
-        }
-    }
-}

@@ -2,23 +2,24 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod breach_check;
-mod export_form;
 mod generator_form;
 mod masked_input;
 
-use std::path::PathBuf;
-
 use eframe::egui;
 use password_strength_checker::{
-    evaluate_with_personal_info, BreachQuery, PasswordAnalysis, PasswordPolicy, PersonalInfo,
-    PolicyResult, SecurityStatus,
+    evaluate_with_personal_info, BreachQuery, PasswordAnalysis, PersonalInfo, SecurityStatus,
 };
+#[cfg(feature = "enterprise")]
+use password_strength_enterprise::desktop::EnterprisePanel;
 
 use secrecy::{ExposeSecret, SecretBox};
 
 use masked_input::MaskedInput;
 
+#[cfg(not(feature = "enterprise"))]
 const WINDOW_TITLE: &str = "Password Strength Checker";
+#[cfg(feature = "enterprise")]
+const WINDOW_TITLE: &str = "Password Strength Checker Enterprise";
 
 fn main() -> eframe::Result {
     let options = eframe::NativeOptions {
@@ -46,11 +47,6 @@ enum Tab {
     Generate,
 }
 
-struct LoadedPolicy {
-    path: PathBuf,
-    policy: PasswordPolicy,
-}
-
 #[derive(Default)]
 struct PasswordApp {
     tab: Tab,
@@ -58,11 +54,10 @@ struct PasswordApp {
     show_password: bool,
     analysis: Option<PasswordAnalysis>,
     personal_info: PersonalInfo,
-    policy: Option<LoadedPolicy>,
-    policy_error: Option<String>,
     initial_focus_set: bool,
     breach_check: breach_check::BreachCheck,
-    export_form: export_form::ExportForm,
+    #[cfg(feature = "enterprise")]
+    enterprise: EnterprisePanel,
     generator_form: generator_form::GeneratorForm,
 }
 
@@ -104,30 +99,30 @@ impl PasswordApp {
             });
     }
 
+    #[cfg_attr(not(feature = "enterprise"), allow(unused_variables))]
     fn show_analyzer(&mut self, ui: &mut egui::Ui, parent: Option<&eframe::Frame>) {
         self.show_password_input(ui);
         self.show_personal_info_inputs(ui);
-        self.show_policy_input(ui, parent);
+        #[cfg(feature = "enterprise")]
+        self.enterprise.show_policy_input(ui, parent);
         ui.add_space(16.0);
         ui.separator();
         ui.add_space(12.0);
 
         if let Some(analysis) = &self.analysis {
-            let policy = self
-                .policy
-                .as_ref()
-                .map(|loaded| loaded.policy.evaluate(analysis));
-            show_analysis(ui, analysis, policy.as_ref(), &mut self.breach_check);
-            ui.add_space(12.0);
-            ui.add_enabled_ui(!self.breach_check.is_pending(), |ui| {
-                self.export_form.show(
-                    ui,
-                    analysis,
-                    policy.as_ref(),
-                    self.breach_check.status(),
-                    parent,
-                );
-            });
+            #[cfg(feature = "enterprise")]
+            let policy = self.enterprise.policy_summary(analysis);
+            #[cfg(not(feature = "enterprise"))]
+            let policy = None;
+            show_analysis(ui, analysis, policy, &mut self.breach_check);
+            #[cfg(feature = "enterprise")]
+            {
+                ui.add_space(12.0);
+                ui.add_enabled_ui(!self.breach_check.is_pending(), |ui| {
+                    self.enterprise
+                        .show_export(ui, analysis, self.breach_check.status(), parent);
+                });
+            }
         } else if self.password.expose_secret().is_empty() {
             ui.label("Enter a password to see its estimated strength.");
         } else {
@@ -196,7 +191,8 @@ impl PasswordApp {
         let query = check_breaches.then(|| BreachQuery::new(password));
         self.clear_inputs();
 
-        self.export_form.clear_feedback();
+        #[cfg(feature = "enterprise")]
+        self.enterprise.clear_feedback();
         self.analysis = Some(analysis);
         self.breach_check = breach_check::BreachCheck::default();
         if let Some(query) = query {
@@ -225,68 +221,12 @@ impl PasswordApp {
             }
         });
     }
-    fn show_policy_input(&mut self, ui: &mut egui::Ui, parent: Option<&eframe::Frame>) {
-        ui.collapsing("Security policy (optional)", |ui| {
-            ui.horizontal(|ui| {
-                if ui.button("Open policy…").clicked() {
-                    if let Some(path) = file_dialog(parent)
-                        .set_title("Open a password policy")
-                        .add_filter("TOML policy", &["toml"])
-                        .pick_file()
-                    {
-                        self.load_policy(path);
-                    }
-                }
-                if ui
-                    .add_enabled(self.policy.is_some(), egui::Button::new("Clear policy"))
-                    .clicked()
-                {
-                    self.policy = None;
-                    self.policy_error = None;
-                    self.export_form.clear_feedback();
-                }
-            });
-            if let Some(loaded) = &self.policy {
-                ui.label(format!("Loaded: {}", loaded.path.display()));
-            }
-            if let Some(message) = &self.policy_error {
-                ui.label(message);
-            }
-        });
-    }
-
-    fn load_policy(&mut self, path: PathBuf) {
-        let result = std::fs::read_to_string(&path)
-            .map_err(|error| format!("Could not read the password policy: {error}"))
-            .and_then(|config| {
-                config
-                    .parse::<PasswordPolicy>()
-                    .map_err(|error| format!("Invalid password policy: {}", error.message()))
-            });
-        match result {
-            Ok(policy) => {
-                self.policy = Some(LoadedPolicy { path, policy });
-                self.policy_error = None;
-                self.export_form.clear_feedback();
-            }
-            Err(message) => self.policy_error = Some(message),
-        }
-    }
-}
-
-fn file_dialog(parent: Option<&eframe::Frame>) -> rfd::FileDialog {
-    let dialog = rfd::FileDialog::new();
-    if let Some(parent) = parent {
-        dialog.set_parent(parent)
-    } else {
-        dialog
-    }
 }
 
 fn show_analysis(
     ui: &mut egui::Ui,
     analysis: &PasswordAnalysis,
-    policy: Option<&PolicyResult>,
+    policy: Option<String>,
     breach_check: &mut breach_check::BreachCheck,
 ) {
     let color = match analysis.security.status {
@@ -309,7 +249,7 @@ fn show_analysis(
 
     ui.add_space(12.0);
     if let Some(policy) = policy {
-        ui.label(policy.to_string());
+        ui.label(policy);
         ui.add_space(12.0);
     }
     breach_check.show(ui);
@@ -414,6 +354,7 @@ mod tests {
         assert!(edited.iter().any(|text| text.starts_with("Select Analyze")));
     }
 
+    #[cfg(feature = "enterprise")]
     #[test]
     fn loaded_policy_displays_its_result_alongside_the_strength() {
         let password = "luna cobre tilo musgo";
@@ -426,8 +367,7 @@ mod tests {
             analysis: Some(analysis),
             ..Default::default()
         };
-        app.load_policy(path);
-        assert!(app.policy.is_some());
+        app.enterprise.load_policy(path);
         let report = frame(&mut app, &egui::Context::default(), vec![]);
         assert!(report.iter().any(|text| text.ends_with(&strength)));
         assert!(report

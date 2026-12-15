@@ -1,18 +1,18 @@
 use std::path::PathBuf;
 
 use eframe::egui;
-use password_strength_checker::{
-    AuditReport, BreachStatus, ExportFormat, PasswordAnalysis, PolicyResult,
-};
+use password_strength_checker::{BreachStatus, PasswordAnalysis};
+
+use crate::{AuditReport, ExportFormat, PolicyResult};
 
 #[derive(Default)]
-pub(super) struct ExportForm {
+pub(crate) struct ExportForm {
     format: ExportFormat,
     feedback: Option<String>,
 }
 
 impl ExportForm {
-    pub(super) fn show(
+    pub(crate) fn show(
         &mut self,
         ui: &mut egui::Ui,
         analysis: &PasswordAnalysis,
@@ -21,7 +21,7 @@ impl ExportForm {
         parent: Option<&eframe::Frame>,
     ) {
         self.show_with_picker(ui, analysis, policy, breach, |format| {
-            crate::file_dialog(parent)
+            super::file_dialog(parent)
                 .set_title("Save audit report")
                 .set_file_name(format!("audit.{}", format.extension()))
                 .add_filter(format.to_string(), &[format.extension()])
@@ -72,7 +72,7 @@ impl ExportForm {
         });
     }
 
-    pub(super) fn clear_feedback(&mut self) {
+    pub(crate) fn clear_feedback(&mut self) {
         self.feedback = None;
     }
 }

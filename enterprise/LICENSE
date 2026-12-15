@@ -1,0 +1,91 @@
+PASSWORD STRENGTH CHECKER ENTERPRISE LICENCE
+
+DRAFT. This text has not yet been reviewed by a lawyer. It must be
+reviewed and completed before any sale. Fields in [brackets] are
+placeholders.
+
+Copyright 2026 [LICENSOR LEGAL NAME]. All rights reserved.
+
+1. Scope
+
+This licence covers the files in the enterprise/ directory of the
+Password Strength Checker repository and any binary built from them,
+together called the "Software". Files outside enterprise/ are licensed
+under the Apache License, Version 2.0, and this licence does not limit
+the rights that the Apache License grants for them.
+
+2. Source availability
+
+The source code of the Software is published so that it can be read and
+audited. Publication does not grant any right to use the Software except
+as set out in sections 3 and 4.
+
+3. Evaluation
+
+You may download, build, run and modify the Software for evaluation, on
+your own systems, for up to 30 days. Evaluation means testing whether the
+Software fits your needs. It does not include using the Software to check,
+audit or report on passwords in production systems or for third parties.
+
+4. Commercial use
+
+Any other use, including use in continuous integration pipelines,
+production systems or compliance reporting, requires a valid commercial
+subscription purchased from the Licensor. The order form states the
+organisation, the number of users or pipelines covered and the term. While
+the subscription is valid, the licensee may:
+
+  a) install and run the Software within its own organisation, and
+  b) modify the Software for its own internal use.
+
+5. Restrictions
+
+Unless the Licensor agrees in writing, you may not:
+
+  a) sell, sublicense, distribute or otherwise make the Software, or any
+     modified version of it, available to third parties;
+  b) offer the Software, or its functionality, to third parties as a
+     hosted or managed service;
+  c) remove or bypass any licence notice in the Software; or
+  d) use the Software beyond the scope of your subscription.
+
+6. Contributions
+
+If you send the Licensor changes to the Software, you grant the Licensor
+a perpetual, worldwide, royalty-free licence to use, modify, sublicense
+and distribute those changes as part of the Software.
+
+7. Third-party components
+
+The Software uses third-party components that remain under their own
+licences, which are listed in the repository. Nothing in this licence
+limits the rights those licences grant.
+
+8. No warranty
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A
+PARTICULAR PURPOSE AND NON-INFRINGEMENT, EXCEPT AS A SIGNED ORDER FORM
+EXPRESSLY PROVIDES. A password strength estimate is not a guarantee that
+a password is secure.
+
+9. Limitation of liability
+
+TO THE EXTENT ALLOWED BY LAW, THE LICENSOR IS NOT LIABLE FOR ANY INDIRECT,
+INCIDENTAL OR CONSEQUENTIAL DAMAGES, AND ITS TOTAL LIABILITY IS LIMITED TO
+THE FEES PAID FOR THE SOFTWARE IN THE TWELVE MONTHS BEFORE THE CLAIM.
+[Lawyer to confirm the limits allowed under the governing law.]
+
+10. Termination
+
+This licence ends automatically if you breach it and do not cure the
+breach within 30 days of notice, or when your evaluation period or
+subscription ends. You must then stop using the Software and delete
+your copies.
+
+11. Governing law
+
+This licence is governed by the laws of [JURISDICTION]. [Lawyer to
+complete venue and consumer law provisions.]
+
+Contact: [LICENSING CONTACT]

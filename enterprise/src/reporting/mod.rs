@@ -63,7 +63,10 @@ fn summary(report: &AuditReport) -> [(&'static str, String); 7] {
             format!("{:.1} bits", report.adjusted_entropy_bits),
         ),
         ("Patterns detected", report.pattern_count.to_string()),
-        ("Breach status", report.breach_status.label().to_owned()),
+        (
+            "Breach status",
+            crate::export::breach_label(report.breach_status).to_owned(),
+        ),
         ("Policy compliance", report.policy_status.label().to_owned()),
         ("Recommendations", report.recommendation_count.to_string()),
     ]

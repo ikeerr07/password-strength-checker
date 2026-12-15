@@ -6,6 +6,8 @@ Herramienta en Rust para evaluar y generar contraseñas. El análisis local es c
 
 El workspace usa Rust 1.85 como versión mínima y conserva `Cargo.lock`. Desde la raíz, `cargo run` abre la ventana. Selecciona de forma explícita el paquete `password-strength-checker` para usar la CLI. Los textos de la aplicación están principalmente en inglés y el [README](README.md) está en español.
 
+El modelo es *open core*. Todo el repositorio está bajo Apache-2.0 ([`LICENSE`](LICENSE), atribuciones en [`NOTICE`](NOTICE)) salvo [`enterprise/`](enterprise/), que tiene licencia comercial ([`enterprise/LICENSE`](enterprise/LICENSE), borrador pendiente de revisión legal). Las políticas, el modo `audit` y la exportación de informes pertenecen a `enterprise/`. El núcleo no puede depender de `enterprise/`, y el código con licencia comercial no se copia fuera de esa carpeta.
+
 ## Mapa del código
 
 | Ruta | Responsabilidad |
@@ -15,15 +17,17 @@ El workspace usa Rust 1.85 como versión mínima y conserva `Cargo.lock`. Desde 
 | [`src/dictionaries.rs`](src/dictionaries.rs), [`data/`](data/) y [`scripts/build_dictionaries.py`](scripts/build_dictionaries.py) | Diccionarios ordenados por frecuencia (contraseñas filtradas, palabras inglesas, nombres y apellidos) tras la opción `dictionaries`. `Common` y `Leetspeak` solo usan las contraseñas filtradas, que son las que activan `allow_common_passwords`; palabras y nombres tienen sus propios tipos. Las listas se regeneran con el script y sus licencias están en [`data/SOURCES.md`](data/SOURCES.md). No añadas fuentes CC BY-SA. |
 | [`src/length.rs`](src/length.rs), [`src/complexity.rs`](src/complexity.rs), [`src/entropy.rs`](src/entropy.rs) y [`src/scoring.rs`](src/scoring.rs) | Métricas locales y puntuación de 0 a 100: un punto por bit de entropía ajustada, con topes por longitud. |
 | [`src/guesses.rs`](src/guesses.rs) | Modelo de intentos al estilo zxcvbn. Cada detector informa del coste de sus coincidencias y se elige la descomposición más barata. La cobertura de caracteres se informa aparte y ya no interviene en la puntuación. |
-| [`src/personal_info.rs`](src/personal_info.rs) y [`src/policies.rs`](src/policies.rs) | Comprobación local de datos personales aportados voluntariamente y evaluación de políticas TOML. La política tiene un resultado independiente de la puntuación. |
-| [`src/main.rs`](src/main.rs), [`src/audit.rs`](src/audit.rs) y [`src/report.rs`](src/report.rs) | CLI interactiva, modo no interactivo para CI/CD y presentación en terminal. |
+| [`src/personal_info.rs`](src/personal_info.rs) | Comprobación local de datos personales aportados voluntariamente. |
+| [`src/main.rs`](src/main.rs) y [`src/cli.rs`](src/cli.rs) | CLI Community. `cli` contiene la entrada oculta, el informe de terminal y el generador que comparten las dos CLI. |
 | [`src/breaches.rs`](src/breaches.rs) y [`src/generator.rs`](src/generator.rs) | Consulta de filtraciones por prefijo y generación con aleatoriedad del sistema operativo. Ambos se reutilizan desde la ventana. |
 | [`src/breach_status.rs`](src/breach_status.rs) | `BreachStatus` (`skipped`, `found`, `no_match`, `unavailable`): resultado de la consulta de filtraciones que recogen los informes y exportaciones. Se compila sin `breach-check`. |
-| [`src/export.rs`](src/export.rs) y [`src/reporting/`](src/reporting/) | Modelo de informe y exportadores JSON, CSV, HTML, PDF y Markdown. La escritura a archivo conserva los destinos existentes. |
-| [`desktop/src/`](desktop/src/) | Interfaz egui/eframe con pestañas de análisis y generación, consulta de filtraciones en segundo plano y diálogos de archivos. |
+| [`desktop/src/`](desktop/src/) | Interfaz egui/eframe con pestañas de análisis y generación y consulta de filtraciones en segundo plano. La opción `enterprise` añade el panel de `enterprise/src/desktop/`. |
+| [`enterprise/src/policies.rs`](enterprise/src/policies.rs) | Paquete `password-strength-enterprise`, licencia comercial. Políticas TOML; la política tiene un resultado independiente de la puntuación. |
+| [`enterprise/src/export.rs`](enterprise/src/export.rs) y [`enterprise/src/reporting/`](enterprise/src/reporting/) | Modelo de informe y exportadores JSON, CSV, HTML, PDF y Markdown. La escritura a archivo conserva los destinos existentes. |
+| [`enterprise/src/main.rs`](enterprise/src/main.rs), [`enterprise/src/audit.rs`](enterprise/src/audit.rs) y [`enterprise/src/desktop/`](enterprise/src/desktop/) | CLI Enterprise, modo no interactivo para CI/CD y controles de política y exportación de la ventana (opción `desktop`). |
 | [`src/wasm.rs`](src/wasm.rs) | Bindings de WebAssembly. `evaluatePassword` usa el mismo motor local. |
 
-Las capacidades opcionales están en [`Cargo.toml`](Cargo.toml). La opción `cli` agrupa `reports`, `generate`, `breach-check` y la entrada de terminal. El escritorio selecciona las capacidades que necesita. La compilación WebAssembly activa `wasm` y `dictionaries` con las opciones por defecto desactivadas.
+Las capacidades opcionales están en [`Cargo.toml`](Cargo.toml). La opción `cli` agrupa `generate`, `breach-check`, `dictionaries` y la entrada de terminal. El escritorio selecciona las capacidades que necesita. La compilación WebAssembly activa `wasm` y `dictionaries` con las opciones por defecto desactivadas.
 
 ## Manejo de contraseñas
 
@@ -39,14 +43,17 @@ Las capacidades opcionales están en [`Cargo.toml`](Cargo.toml). La opción `cli
 cargo run
 cargo run -p password-strength-checker -- --help
 cargo run -p password-strength-checker -- generate --length 32 --no-symbols
+cargo run -p password-strength-desktop --features enterprise
 cargo fmt --all --check
 cargo test --locked --workspace
+cargo test --locked -p password-strength-desktop -p password-strength-enterprise --all-features
 cargo clippy --locked --workspace --all-targets -- -D warnings
+cargo clippy --locked -p password-strength-desktop -p password-strength-enterprise --all-targets --all-features -- -D warnings
 cargo test --locked -p password-strength-checker --no-default-features --lib
 cargo build --locked -p password-strength-checker --lib --no-default-features --features wasm,dictionaries --release --target wasm32-unknown-unknown
 ```
 
-`audit --policy PATH` lee una línea UTF-8 desde stdin, entrega JSON por defecto y envía los diagnósticos a stderr. Los códigos de salida son `0` para política superada, `1` para política incumplida, `2` para contraseña encontrada en filtraciones y `3` para error o comprobación requerida incompleta. Si coinciden estados, la prioridad es `3 → 2 → 1 → 0`.
+`password-strength-enterprise audit --policy PATH` lee una línea UTF-8 desde stdin, entrega JSON por defecto y envía los diagnósticos a stderr. Los códigos de salida son `0` para política superada, `1` para política incumplida, `2` para contraseña encontrada en filtraciones y `3` para error o comprobación requerida incompleta. Si coinciden estados, la prioridad es `3 → 2 → 1 → 0`.
 
 [`tests/validation.rs`](tests/validation.rs) contrasta el motor con un conjunto clasificado de contraseñas y con zxcvbn, que es solo una dependencia de desarrollo. Si un cambio altera las puntuaciones, regenera [`docs/validation.md`](docs/validation.md) con `cargo run -p password-strength-checker --example validation_report > docs/validation.md`. No ajustes las categorías del conjunto para que pase una prueba: si el resultado cambia, revisa el motor o documenta la limitación como `known_gap`.
 

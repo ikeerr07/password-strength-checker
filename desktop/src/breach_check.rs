@@ -16,6 +16,7 @@ impl BreachCheck {
         ui.label(self.message());
     }
 
+    #[cfg_attr(not(feature = "enterprise"), allow(dead_code))]
     pub(super) fn status(&self) -> BreachStatus {
         self.status
     }

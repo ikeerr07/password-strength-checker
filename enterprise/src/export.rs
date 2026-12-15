@@ -75,6 +75,15 @@ impl ReportPolicyStatus {
     }
 }
 
+pub(crate) fn breach_label(status: BreachStatus) -> &'static str {
+    match status {
+        BreachStatus::Skipped => "Not checked",
+        BreachStatus::Found => "Found in known breaches",
+        BreachStatus::NoMatch => "No match in dataset",
+        BreachStatus::Unavailable => "Unavailable",
+    }
+}
+
 /// Allowlisted report data. The renderer never receives the input password,
 /// hashes or personal details.
 #[derive(Serialize)]

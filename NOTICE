@@ -1,0 +1,22 @@
+Password Strength Checker
+Copyright 2026 The Password Strength Checker authors
+
+Everything in this repository is licensed under the Apache License,
+Version 2.0 (see LICENSE), except the enterprise/ directory, which is
+licensed under the commercial terms in enterprise/LICENSE.
+
+This product includes data from the following sources. See
+data/SOURCES.md for how each list was built.
+
+zxcvbn word lists (data/passwords.txt, data/english_words.txt,
+data/us_names.txt, data/us_surnames.txt)
+  Copyright (c) 2012-2016 Dan Wheeler and Dropbox, Inc.
+  Licensed under the MIT License; the full notice is in data/SOURCES.md.
+  The name and surname lists derive from public-domain 1990 US census data.
+
+Spanish names and surnames (data/spanish_names.txt,
+data/spanish_surnames.txt)
+  Elaboración propia con datos extraídos del sitio web del INE:
+  www.ine.es. Licensed under CC BY 4.0
+  (https://creativecommons.org/licenses/by/4.0/).
+  The INE does not take part in or endorse this project.
