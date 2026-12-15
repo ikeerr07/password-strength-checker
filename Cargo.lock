@@ -1831,7 +1831,7 @@ dependencies = [
 
 [[package]]
 name = "password-strength-checker"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "aws-lc-rs",
  "getrandom 0.4.4",
@@ -1847,7 +1847,7 @@ dependencies = [
 
 [[package]]
 name = "password-strength-desktop"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "eframe",
  "password-strength-checker",
@@ -1858,7 +1858,7 @@ dependencies = [
 
 [[package]]
 name = "password-strength-enterprise"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "csv",
  "eframe",

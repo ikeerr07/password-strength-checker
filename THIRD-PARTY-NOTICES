@@ -451,7 +451,7 @@ Used by:
 Apache License 2.0
 
 Used by:
-  - password-strength-checker 0.1.0
+  - password-strength-checker 0.2.0
   - as-raw-xcb-connection 1.0.1
   - nohash-hasher 0.2.0
   - secrecy 0.10.3
