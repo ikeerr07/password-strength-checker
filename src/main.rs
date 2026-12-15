@@ -2,7 +2,8 @@ use std::ffi::OsString;
 use std::process::ExitCode;
 
 use password_strength_checker::cli::{
-    analyze_interactively, parse_generate_args, print_generated, print_notices, AnalyzeOptions,
+    analyze_interactively, parse_generate_args, print_generated, print_notices, print_privacy,
+    AnalyzeOptions,
 };
 use password_strength_checker::{notices, GenerateOptions};
 
@@ -16,6 +17,7 @@ Options:
   --length N        Generate N characters (16–256; default: 24).
   --no-symbols      Generate using only ASCII letters and digits.
   --licenses        Show the licences and third-party notices.
+  --privacy         Show what the application sends and to whom.
   -h, --help        Show this help.
 
 Security policies, CI/CD audits and report exports are part of the
@@ -27,6 +29,7 @@ enum Command {
     Generate(GenerateOptions),
     Help,
     Licenses,
+    Privacy,
 }
 
 fn parse_args(args: impl Iterator<Item = OsString>) -> Result<Command, &'static str> {
@@ -47,6 +50,9 @@ fn parse_args(args: impl Iterator<Item = OsString>) -> Result<Command, &'static 
             Some("--licenses") if options == AnalyzeOptions::default() && args.peek().is_none() => {
                 return Ok(Command::Licenses);
             }
+            Some("--privacy") if options == AnalyzeOptions::default() && args.peek().is_none() => {
+                return Ok(Command::Privacy);
+            }
             Some(arg) if options.accept(arg) => {}
             _ => return Err("Invalid arguments."),
         }
@@ -64,6 +70,7 @@ fn main() -> ExitCode {
             }
         },
         Ok(Command::Generate(options)) => print_generated(options),
+        Ok(Command::Privacy) => print_privacy(),
         Ok(Command::Licenses) => print_notices(&[notices::LICENSE]),
         Ok(Command::Help) => {
             println!("{USAGE}");
@@ -144,6 +151,8 @@ mod tests {
     #[test]
     fn licences_are_shown_only_without_other_arguments() {
         assert_eq!(parse(&["--licenses"]), Ok(Command::Licenses));
+        assert_eq!(parse(&["--privacy"]), Ok(Command::Privacy));
+        assert!(parse(&["--privacy", "--licenses"]).is_err());
         assert!(parse(&["--licenses", "--check-breaches"]).is_err());
         assert!(parse(&["--check-breaches", "--licenses"]).is_err());
     }

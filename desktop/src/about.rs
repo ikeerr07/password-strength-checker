@@ -20,6 +20,7 @@ const FONT_LICENCES: &str = concat!(
 pub(super) struct About {
     /// Title and lines of each text, split once because the notices are long.
     texts: Vec<(&'static str, Vec<&'static str>)>,
+    privacy: Vec<&'static str>,
 }
 
 impl Default for About {
@@ -34,6 +35,7 @@ impl Default for About {
             ("Fonts", FONT_LICENCES),
         ]);
         Self {
+            privacy: notices::PRIVACY.lines().collect(),
             texts: texts
                 .into_iter()
                 .map(|(title, text)| (title, text.lines().collect()))
@@ -55,22 +57,32 @@ impl About {
         );
         ui.hyperlink("https://haveibeenpwned.com/Passwords");
         ui.add_space(12.0);
+        theme::section(ui, "Privacy");
+        ui.label(
+            "Passwords are analysed on this device and are never stored or sent. \
+             The application sends no telemetry or analytics.",
+        );
+        collapsed_text(ui, "Privacy policy", &self.privacy);
+        ui.add_space(12.0);
         theme::section(ui, "Licences");
-
-        let row_height = ui.text_style_height(&egui::TextStyle::Monospace);
         for (title, lines) in &self.texts {
-            // Collapsed by default; when open, only the visible lines are laid out.
-            egui::CollapsingHeader::new(*title).show(ui, |ui| {
-                egui::ScrollArea::vertical()
-                    .id_salt(*title)
-                    .max_height(320.0)
-                    .auto_shrink([false, true])
-                    .show_rows(ui, row_height, lines.len(), |ui, rows| {
-                        for line in &lines[rows] {
-                            ui.monospace(*line);
-                        }
-                    });
-            });
+            collapsed_text(ui, title, lines);
         }
     }
+}
+
+/// A long text, collapsed by default; when open, only the visible lines are laid out.
+fn collapsed_text(ui: &mut egui::Ui, title: &str, lines: &[&str]) {
+    let row_height = ui.text_style_height(&egui::TextStyle::Monospace);
+    egui::CollapsingHeader::new(title).show(ui, |ui| {
+        egui::ScrollArea::vertical()
+            .id_salt(title)
+            .max_height(320.0)
+            .auto_shrink([false, true])
+            .show_rows(ui, row_height, lines.len(), |ui, rows| {
+                for line in &lines[rows] {
+                    ui.monospace(*line);
+                }
+            });
+    });
 }

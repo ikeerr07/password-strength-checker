@@ -149,6 +149,17 @@ pub fn print_notices(licences: &[&str]) -> ExitCode {
     ExitCode::SUCCESS
 }
 
+/// Writes the privacy policy to standard output.
+pub fn print_privacy() -> ExitCode {
+    // A closed pipe, as when quitting a pager early, is not an error.
+    let _ = writeln!(
+        io::stdout().lock(),
+        "{}",
+        crate::notices::PRIVACY.trim_end()
+    );
+    ExitCode::SUCCESS
+}
+
 /// Prints the analysis sections.
 pub fn report(analysis: &PasswordAnalysis) {
     let PasswordAnalysis {
