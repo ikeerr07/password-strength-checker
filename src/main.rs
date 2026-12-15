@@ -18,6 +18,7 @@ Options:
   --no-symbols      Generate using only ASCII letters and digits.
   --licenses        Show the licences and third-party notices.
   --privacy         Show what the application sends and to whom.
+  -V, --version     Show the version.
   -h, --help        Show this help.
 
 Security policies, CI/CD audits and report exports are part of the
@@ -30,6 +31,7 @@ enum Command {
     Help,
     Licenses,
     Privacy,
+    Version,
 }
 
 fn parse_args(args: impl Iterator<Item = OsString>) -> Result<Command, &'static str> {
@@ -53,6 +55,11 @@ fn parse_args(args: impl Iterator<Item = OsString>) -> Result<Command, &'static 
             Some("--privacy") if options == AnalyzeOptions::default() && args.peek().is_none() => {
                 return Ok(Command::Privacy);
             }
+            Some("-V" | "--version")
+                if options == AnalyzeOptions::default() && args.peek().is_none() =>
+            {
+                return Ok(Command::Version);
+            }
             Some(arg) if options.accept(arg) => {}
             _ => return Err("Invalid arguments."),
         }
@@ -71,6 +78,10 @@ fn main() -> ExitCode {
         },
         Ok(Command::Generate(options)) => print_generated(options),
         Ok(Command::Privacy) => print_privacy(),
+        Ok(Command::Version) => {
+            println!("password-strength-checker {}", env!("CARGO_PKG_VERSION"));
+            ExitCode::SUCCESS
+        }
         Ok(Command::Licenses) => print_notices(&[notices::LICENSE]),
         Ok(Command::Help) => {
             println!("{USAGE}");
@@ -152,6 +163,9 @@ mod tests {
     fn licences_are_shown_only_without_other_arguments() {
         assert_eq!(parse(&["--licenses"]), Ok(Command::Licenses));
         assert_eq!(parse(&["--privacy"]), Ok(Command::Privacy));
+        assert_eq!(parse(&["--version"]), Ok(Command::Version));
+        assert_eq!(parse(&["-V"]), Ok(Command::Version));
+        assert!(parse(&["--version", "--check-breaches"]).is_err());
         assert!(parse(&["--privacy", "--licenses"]).is_err());
         assert!(parse(&["--licenses", "--check-breaches"]).is_err());
         assert!(parse(&["--check-breaches", "--licenses"]).is_err());

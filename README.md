@@ -28,6 +28,17 @@ cargo about generate --locked --fail --workspace --all-features about.hbs -o THI
 
 La consulta de filtraciones usa [Pwned Passwords](https://haveibeenpwned.com/Passwords), cuyas [condiciones de uso](https://haveibeenpwned.com/TermsOfUse) permiten usarlo en productos comerciales y no exigen atribución; aun así, `NOTICE` y la pestaña **About** lo citan. Las peticiones se identifican con el `User-Agent` `password-strength-checker/VERSIÓN`, como recomienda la API.
 
+## Descargar
+
+Cada versión publica en [GitHub Releases](https://github.com/ikeerr07/password-strength-checker/releases) los programas listos para usar en Linux (x86_64), Windows (x86_64) y macOS (Apple Silicon e Intel), con un archivo por edición:
+
+| Archivo | Contiene |
+|---|---|
+| `password-strength-checker-VERSIÓN-SISTEMA` | Edición Community: `password-strength-checker` (terminal) y `password-strength-checker-gui` (ventana) |
+| `password-strength-enterprise-VERSIÓN-SISTEMA` | Edición Enterprise: `password-strength-enterprise` (terminal) y `password-strength-enterprise-gui` (ventana) |
+
+Comprueba la descarga con `SHA256SUMS`, por ejemplo con `sha256sum --check --ignore-missing SHA256SUMS`. Los binarios aún no están firmados: en macOS, quita la cuarentena con `xattr -d com.apple.quarantine ARCHIVO`; en Windows, SmartScreen puede pedir confirmación. Los cambios de cada versión están en [`CHANGELOG.md`](CHANGELOG.md).
+
 ## Ejecutar
 
 Funciona en Linux, Windows y macOS. Requisitos de compilación: Rust 1.85 o posterior, Cargo y un compilador de C para la dependencia de TLS:
@@ -315,6 +326,16 @@ try {
 ```
 
 El puente ejecuta el mismo evaluador local que usan la CLI y la ventana. Devuelve los resultados del análisis sin incluir la contraseña. Con los diccionarios, el módulo ocupa unos 780 KB (350 KB comprimido con gzip). Sin la opción `dictionaries` ocupa unos 140 KB (50 KB con gzip), pero solo reconoce la lista integrada de contraseñas comunes y puntúa más alto las palabras y nombres. [Guía de wasm-bindgen](https://wasm-bindgen.github.io/wasm-bindgen/reference/cli.html)
+
+## Publicar una versión
+
+Las versiones siguen el [versionado semántico](https://semver.org/lang/es/). Para publicar una:
+
+1. Cambia `version` en `Cargo.toml`, `desktop/Cargo.toml` y `enterprise/Cargo.toml`, ejecuta `cargo update -w` y regenera `THIRD-PARTY-NOTICES`.
+2. Añade a `CHANGELOG.md` la sección `## [VERSIÓN] - FECHA`; será el texto de la release.
+3. Fusiona el cambio en `main`, crea la etiqueta y súbela: `git tag v0.2.0 && git push origin v0.2.0`.
+
+El workflow [`release.yml`](.github/workflows/release.yml) comprueba que la etiqueta, los `Cargo.toml` y `CHANGELOG.md` coinciden, compila en los tres sistemas con [`scripts/build-release.sh`](scripts/build-release.sh) y publica los archivos con `SHA256SUMS`. Las PRs que cambian ese proceso ejecutan la compilación sin publicar nada.
 
 ## Pruebas
 
