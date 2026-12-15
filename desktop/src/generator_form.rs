@@ -2,6 +2,8 @@ use eframe::egui;
 use password_strength_checker::{generate, GenerateOptions, LENGTH_RANGE};
 use secrecy::{ExposeSecret, SecretBox};
 
+use crate::theme;
+
 #[derive(Default)]
 pub(super) struct GeneratorForm {
     options: GenerateOptions,
@@ -12,21 +14,22 @@ pub(super) struct GeneratorForm {
 
 impl GeneratorForm {
     pub(super) fn show(&mut self, ui: &mut egui::Ui) {
-        ui.heading("Generate a password");
-        ui.add_space(12.0);
-
         let previous_options = self.options;
-        let label = ui.label("Password length");
-        ui.add(egui::Slider::new(&mut self.options.length, LENGTH_RANGE))
+        let label = ui.label(egui::RichText::new("Length").text_style(egui::TextStyle::Heading));
+        ui.spacing_mut().slider_width = (ui.available_width() - 150.0).max(120.0);
+        ui.add(egui::Slider::new(&mut self.options.length, LENGTH_RANGE).suffix(" characters"))
             .labelled_by(label.id);
         ui.checkbox(&mut self.options.include_symbols, "Include symbols");
         if self.options != previous_options {
             self.clear();
         }
 
-        ui.add_space(8.0);
+        ui.add_space(4.0);
         ui.horizontal_wrapped(|ui| {
-            if ui.button("Generate password").clicked() {
+            if ui
+                .add(theme::primary_button(ui, "Generate password"))
+                .clicked()
+            {
                 self.generate();
             }
             if ui
@@ -36,31 +39,39 @@ impl GeneratorForm {
                 if let Some(password) = self.password.take() {
                     ui.ctx().copy_text(password.expose_secret().to_owned());
                     self.show_password = false;
-                    self.feedback = Some("Password copied.".into());
+                    self.feedback = Some("Password copied. It is no longer shown here.".into());
                 }
             }
         });
 
         if let Some(password) = &self.password {
-            ui.add_space(8.0);
-            ui.label("Generated password");
-            let shown;
-            let text = if self.show_password {
-                password.expose_secret().as_str()
-            } else {
-                shown = "•".repeat(password.expose_secret().len());
-                &shown
-            };
-            ui.add(egui::Label::new(egui::RichText::new(text).monospace()).selectable(false));
-            if ui
-                .checkbox(&mut self.show_password, "Show generated password")
-                .changed()
-            {
-                ui.ctx().request_repaint();
-            }
+            ui.add_space(14.0);
+            theme::result_frame(ui).show(ui, |ui| {
+                ui.set_width(ui.available_width());
+                ui.label(theme::muted(ui, "Generated password"));
+                let shown;
+                let text = if self.show_password {
+                    password.expose_secret().as_str()
+                } else {
+                    shown = "•".repeat(password.expose_secret().len());
+                    &shown
+                };
+                ui.add(
+                    egui::Label::new(egui::RichText::new(text).font(egui::FontId::monospace(19.0)))
+                        .wrap()
+                        .selectable(false),
+                );
+                if ui
+                    .checkbox(&mut self.show_password, "Show generated password")
+                    .changed()
+                {
+                    ui.ctx().request_repaint();
+                }
+            });
         }
         if let Some(feedback) = &self.feedback {
-            ui.label(feedback);
+            ui.add_space(8.0);
+            ui.label(theme::muted(ui, feedback.as_str()));
         }
     }
 
@@ -137,7 +148,7 @@ mod tests {
             },
             ..Default::default()
         };
-        let context = egui::Context::default();
+        let context = crate::theme::test_context();
         let initial = frame(&mut form, &context, vec![]);
         let generated = frame(
             &mut form,
